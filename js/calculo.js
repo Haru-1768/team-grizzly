@@ -234,3 +234,18 @@ export function escribirSeries(p) {
     return { ...Object.fromEntries(Object.entries(fila).map(([c, v]) => [c, v === arriba[c] ? '' : v])), tipo };
   });
 }
+
+// Cuántos segundos toma un ejercicio. Sin descanso programado, se cuentan 3 minutos en fuerza y 1:30 en el resto.
+export function tiempoEstimado(p) {
+  const descanso = p.descanso ?? (p.escala === 'rpe' ? 180 : 90);
+  return Array.from({ length: p.series }, (_, i) => pedido(p, i + 1).reps[1] * (p.unidad === 'seg' ? 1 : 4) + descanso).reduce((a, b) => a + b, 0);
+}
+
+// En qué mejoró la mejor serie de hoy. Si no mejoró no dice nada, porque bajar la carga puede ser parte del plan.
+export function mejora(hoy, antes) {
+  const mejor = (series) => series.filter((s) => s.tipo !== 'calentamiento').sort((a, b) => b.kg - a.kg || b.reps - a.reps)[0];
+  const [a, b] = [mejor(hoy), mejor(antes)];
+  if (!a || !b || a.reps < b.reps || a.kg < b.kg) return null;
+  if (a.kg > b.kg) return { kg: a.kg - b.kg };
+  return a.reps > b.reps ? { reps: a.reps - b.reps } : null;
+}

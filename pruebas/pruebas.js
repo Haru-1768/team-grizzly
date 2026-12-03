@@ -62,6 +62,14 @@ igual('Una serie al fallo pide RPE 10, y una de calentamiento no pide nada', [1,
 igual('Las series con tipo también se vuelven a editar igual', c.leerSeries(c.escribirSeries({ ...conTipos, escala: 'rpe' }), 'rpe'), conTipos);
 igual('Una serie normal no hereda nada del calentamiento', c.heredado(casillas([['60', '5', '8', 'W'], ['', '', '']]), 1), { kg: '', reps: '', esfuerzo: '', tipo: '' });
 
+// ---------- Tiempo y mejoras ----------
+igual('El tiempo cuenta las reps y el descanso, aunque no esté programado', [
+  { series: 3, reps: [10, 12], unidad: 'reps', escala: 'rir', descanso: 60 }, { series: 2, reps: [5, 5], unidad: 'reps', escala: 'rpe', descanso: null },
+  { series: 2, reps: [40, 40], unidad: 'seg', escala: 'rir', descanso: null },
+].map((p) => c.tiempoEstimado({ ...p, detalle: null, tipos: [] })), [324, 400, 260]);
+igual('Solo avisa cuando la mejor serie mejoró', [[[100, 5], [105, 5]], [[100, 5], [100, 6]], [[100, 5], [110, 3]], [[100, 5], [90, 8]], [[100, 5], [100, 5]]]
+  .map((par) => c.mejora(...par.map(([kg, reps]) => [{ kg, reps, tipo: 'normal' }, { kg: 200, reps: 9, tipo: 'calentamiento' }]).reverse())), [{ kg: 5 }, { reps: 1 }, null, null, null]);
+
 // ---------- Excel ----------
 
 const ida = (filas) => c.juntarSeries(c.escribirSeries({ ...filas, escala: 'rpe' }));

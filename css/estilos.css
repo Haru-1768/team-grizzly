@@ -4,6 +4,7 @@
   --panel: #241d19;
   --campo: #342a24;
   --linea: #40352e;
+  --cuerpo: #4d4038;
   --texto: #f7f1e9;
   --suave: #c0b1a2;
   --marca: #f0ae62;
@@ -16,6 +17,7 @@
   --panel: #fff;
   --campo: #fff;
   --linea: #ddd5cb;
+  --cuerpo: #d9d1c7;
   --texto: #221a15;
   --suave: #675a4f;
   --alerta: #9a3412;
@@ -117,8 +119,13 @@ progress::-moz-progress-bar { background: var(--marca); }
 .cierre ::placeholder { color: var(--suave); }
 .fin { display: grid; gap: 1rem; }
 .fin h2 { font-size: 1.35rem; margin: 0; }
-.fin li { display: flex; align-items: center; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--linea); color: var(--suave); }
-.fin li b { display: block; color: var(--texto); }
+.empezar { position: sticky; bottom: 0; padding: .75rem 0 calc(.75rem + env(safe-area-inset-bottom)); background: var(--fondo); }
+.empezar button { width: 100%; }
+.fin mark { color: var(--marca); }
+.sesion .resumen { color: var(--suave); }
+.sesion .resumen :is(h2, dd) { color: var(--texto); }
+:is(.fin, .plan) li { display: flex; align-items: center; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--linea); color: var(--suave); }
+:is(.fin, .plan) li b { display: block; color: var(--texto); }
 .fin .enlace { justify-self: start; }
 
 .otros li a { display: block; padding: .7rem 0; border-top: 1px solid var(--linea); text-decoration: none; color: var(--suave); }
@@ -129,7 +136,7 @@ progress::-moz-progress-bar { background: var(--marca); }
 /* Entrenador */
 .claro #app { display: grid; grid-template: auto 1fr / 13.5rem minmax(0, 1fr); min-height: 100vh; }
 .menu { grid-row: 1 / 3; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: .25rem; padding: 1.25rem .75rem; background: var(--panel); border-right: 1px solid var(--linea); }
-.menu img { margin: 0 0 1rem .6rem; border-radius: 10px; }
+.menu img { align-self: center; margin-bottom: 1.25rem; border-radius: 20px; }
 .menu a, .menu button { display: flex; align-items: center; gap: .75rem; min-height: 46px; padding: 0 .75rem; border-radius: 8px; text-decoration: none; color: var(--suave); }
 .menu a:hover, .menu button:hover { color: var(--texto); background: var(--fondo); }
 .menu a[aria-current] { color: var(--sobre-marca); background: var(--marca); font-weight: 600; }
@@ -239,9 +246,9 @@ a.enlace { display: flex; align-items: center; }
 
 .resumen dl { display: flex; gap: 2rem; }
 .resumen dt { color: var(--suave); }
-.resumen dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
+.resumen dd { margin: 0; font-size: 1.5rem; font-weight: 700; white-space: nowrap; }
 .mapa { display: flex; justify-content: center; gap: 1rem; }
-.mapa svg { width: 42%; max-height: 17rem; fill: #d9d1c7; }
+.mapa svg { width: 42%; max-height: 17rem; fill: var(--cuerpo); }
 .mapa .trabajado { fill: #d0842c; }
 .musculos li { display: grid; grid-template-columns: 6.5rem 1fr 1.5rem; align-items: center; gap: .6rem; padding: .25rem 0; }
 .musculos b { text-align: right; }
@@ -258,7 +265,7 @@ a.enlace { display: flex; align-items: center; }
 .editor .resumen dl { display: grid; gap: .5rem; }
 .editor .mapa { grid-area: 1 / 2 / 3 / 3; }
 .editor .mapa svg { height: 9.5rem; }
-.editor .musculos { display: none; }
+:is(.editor, .sesion) .musculos { display: none; }
 
 .biblioteca header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; }
 .biblioteca h2:focus { outline: 0; }

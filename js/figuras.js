@@ -64,15 +64,15 @@ function mapa(lista) {
 }
 
 // Lo que trabaja un día. Recibe cuántas series lleva cada ejercicio: [[ejercicio, series], …]
-export function resumen(lista) {
+export function resumen(lista, titulo = 'Resumen', otroDato = '') {
   const grupos = new Map();
   for (const [e, n] of lista) grupos.set(e.grupo, (grupos.get(e.grupo) ?? 0) + n);
   const orden = [...grupos].sort(([, a], [, b]) => b - a);
   return `
     <section class="resumen">
-      <h2>Resumen</h2>
+      <h2>${titulo}</h2>
       <dl><div><dt>Ejercicios</dt><dd>${new Set(lista.map(([e]) => e)).size}</dd></div>
-        <div><dt>Series en total</dt><dd>${lista.reduce((t, [, n]) => t + n, 0)}</dd></div></dl>
+        <div><dt>Series</dt><dd>${lista.reduce((t, [, n]) => t + n, 0)}</dd></div>${otroDato}</dl>
       ${orden.length ? `${mapa(lista)}
         <ul class="musculos">${orden.map(([g, n]) => `
           <li><span>${texto(g)}</span><progress max="${orden[0][1]}" value="${n}" aria-hidden="true"></progress><b>${n}</b></li>`).join('')}</ul>` : ''}

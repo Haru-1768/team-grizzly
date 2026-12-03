@@ -5,7 +5,7 @@ import { crearDemo } from './datos-demo.js';
 import { rpc, usuarioId } from './nube.js';
 
 const MODO_DEMO = 'grizzly-modo-demo';
-const vacio = () => ({ cola: {}, borradores: {}, cambios: {} });
+const vacio = () => ({ cola: {}, borradores: {}, cambios: {}, tiempos: {} });
 const sinDatos = () => ({ yo: null, alumnos: [], marcas: [], invitaciones: [], ejercicios: {}, dias: [], sesiones: {}, series: {} });
 
 let quien = null; // 'demo', el id de la persona, o null si nadie ha entrado
@@ -35,6 +35,9 @@ function escribir(nombre = clave(), valor = estado) {
     return false;
   }
 }
+
+// Los milisegundos que pasaron. Una pausa de más de una hora no cuenta como entrenamiento.
+export const desde = (hora) => (Date.now() - hora < 3600000 ? Date.now() - hora : 0);
 
 // Una serie se identifica por día + prescripción + número: guardarla dos veces no la duplica.
 export const claveSerie = (diaId, prescripcionId, numero) => `${diaId}|${prescripcionId}|${numero}`;
@@ -176,6 +179,9 @@ export const datos = {
 
   borrador: (c) => estado.borradores[c] || {},
 
+  // Cuánto lleva cada ejercicio de una sesión, en milisegundos. Queda solo en este dispositivo.
+  tiempo: (diaId) => estado.tiempos[diaId],
+
   // Todo el historial de un alumno. Se pide al mirarlo, porque la copia trae solo 12 semanas.
   historial(alumnoId) {
     const h = historiales[alumnoId] ??= { pedido: 0 };
@@ -200,9 +206,18 @@ export const acciones = {
     delete estado.borradores[c];
     return escribir();
   },
+  empezar(diaId) {
+    estado.tiempos[diaId] = { ultima: Date.now(), ejercicios: {} };
+    return escribir();
+  },
   guardarSerie(serie) {
     const c = claveSerie(serie.diaId, serie.prescripcionId, serie.numero);
     delete estado.borradores[c];
+    const t = estado.tiempos[serie.diaId];
+    if (t && !base.series[c]) { // corregir una serie no suma tiempo
+      t.ejercicios[serie.prescripcionId] = (t.ejercicios[serie.prescripcionId] ?? 0) + desde(t.ultima);
+      t.ultima = Date.now();
+    }
     return cambiar('serie', c, serie);
   },
   borrarSerie(c) {

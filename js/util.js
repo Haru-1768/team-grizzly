@@ -25,6 +25,12 @@ export function nombreSerie(p, n) {
 // 90 segundos son «1:30»
 export const minutos = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+// 4320 segundos son «1 h 12 min»
+export function duracion(segundos) {
+  const m = Math.max(1, Math.round(segundos / 60));
+  return [m >= 60 && `${Math.floor(m / 60)} h`, m % 60 && `${m % 60} min`].filter(Boolean).join(' ');
+}
+
 const unir = (lista) => (lista.length > 1 ? `${lista.slice(0, -1).join(', ')} y ${lista.at(-1)}` : lista[0]);
 const conUnidad = (p, reps) => `${rango(reps)}${p.unidad === 'seg' ? ' s' : ''}`;
 
@@ -97,7 +103,7 @@ export const masOpciones = (id, etiqueta, botones) => `
 // Menú y encabezado de las pantallas del entrenador. En «botones» va lo que se puede hacer en esa pantalla.
 export const barra = (titulo, activo, botones = '') => `
   <nav class="menu">
-    <img src="img/icono-192.png" alt="" width="44" height="44">
+    <img src="img/icono-192.png" alt="Team Grizzly" width="112" height="112">
     ${paginas.map(([ruta, t, trazo]) => `<a href="#/${ruta}" ${ruta === activo ? 'aria-current="page"' : ''}>${icono(trazo)}${t}</a>`).join('')}
     ${datos.esDemo ? `<a href="#/">${salida}Volver</a>` : `<button data-accion="salir">${salida}Salir</button>`}
   </nav>

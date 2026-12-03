@@ -1,9 +1,9 @@
 // «Mi entrenamiento de hoy»: la pantalla del celular.
-import { acciones, claveSerie, datos } from './almacen.js';
-import { esfuerzoObjetivo, leerNumero, numero, pedido, sugerirCarga, tipoSerie } from './calculo.js';
+import { acciones, claveSerie, datos, desde } from './almacen.js';
+import { deTrabajo, esfuerzoObjetivo, leerNumero, mejora, numero, pedido, sugerirCarga, tiempoEstimado, tipoSerie } from './calculo.js';
 import { descansar } from './descanso.js';
-import { CREDITOS, miniatura } from './figuras.js';
-import { conEsfuerzo, estadoNube, fechaCorta, fechaLarga, indicacion, minutos, nombreSerie, rango, resultado, texto } from './util.js';
+import { CREDITOS, miniatura, resumen as musculosDelDia } from './figuras.js';
+import { conEsfuerzo, duracion, estadoNube, fechaCorta, fechaLarga, indicacion, minutos, nombreSerie, rango, resultado, texto } from './util.js';
 
 // Qué está abierto en pantalla. Lo registrado vive en el almacén, no aquí.
 const abierto = { ejercicio: {}, serie: null, terminando: false };
@@ -12,6 +12,14 @@ const faltantes = (dia, p) => {
   const hechas = new Set(datos.series(dia.id, p.id).map((s) => s.numero));
   return Array.from({ length: p.series }, (_, i) => i + 1).filter((n) => !hechas.has(n));
 };
+
+// Segundos que lleva la sesión, hasta la última serie o hasta ahora.
+const entrenado = (t) => Object.values(t.ejercicios).reduce((a, b) => a + b, 0) / 1000;
+const reloj = (t) => minutos(Math.floor(entrenado(t) + desde(t.ultima) / 1000));
+setInterval(() => {
+  const r = document.getElementById('reloj');
+  if (r) r.textContent = reloj(datos.tiempo(r.dataset.dia));
+}, 1000);
 
 export function vistaAlumno(alumnoId, diaId) {
   const dia = diaId ? datos.dia(diaId) : datos.hoy(alumnoId);
@@ -27,6 +35,7 @@ export function vistaAlumno(alumnoId, diaId) {
   const hechas = datos.series(dia.id).length;
   const sesion = datos.sesion(dia.id);
   const secciones = [...new Set(dia.prescripciones.map((p) => p.seccion))];
+  const tiempo = datos.tiempo(dia.id);
   const actual = abierto.ejercicio[dia.id] ?? dia.prescripciones.find((p) => faltantes(dia, p).length)?.id;
 
   return `
@@ -34,14 +43,15 @@ export function vistaAlumno(alumnoId, diaId) {
       <a href="#/" aria-label="Salir"><img src="img/icono-192.png" alt="" width="44" height="44"></a>
       <div>
         <h1>${texto(dia.foco)}</h1>
-        <p>${fechaLarga(dia.fecha)}, semana ${dia.semana}</p>
+        <p>${tiempo && sesion.estado !== 'terminada' ? `Llevas <b id="reloj" role="timer" data-dia="${dia.id}">${reloj(tiempo)}</b>`
+          : `${fechaLarga(dia.fecha)}, semana ${dia.semana}`}</p>
       </div>
       <p class="avance"><b>${hechas}</b> de ${total}<br>series</p>
       <progress max="${total}" value="${hechas}" aria-label="Series registradas"></progress>
     </header>
     <main class="sesion">
       ${estadoNube()}
-      ${sesion.estado === 'terminada' ? resumen(dia, sesion, hechas, total) : `
+      ${sesion.estado === 'terminada' ? resumen(dia, sesion, hechas, total) : sesion.estado === 'pendiente' && !tiempo ? rutina(dia, secciones) : `
         ${secciones.map((s) => `
           <section>
             <h2>${texto(s)}</h2>
@@ -50,6 +60,21 @@ export function vistaAlumno(alumnoId, diaId) {
         ${cierre(dia, sesion, total - hechas)}`}
       ${otrosDias(alumnoId, dia.id)}
     </main>`;
+}
+
+// Todo lo del día, antes de empezar.
+function rutina(dia, secciones) {
+  const total = dia.prescripciones.reduce((t, p) => t + tiempoEstimado(p), 0);
+  return `
+    ${musculosDelDia(dia.prescripciones.map((p) => [datos.ejercicios[p.ejercicioId], deTrabajo(p).length]), 'Lo que vas a trabajar',
+      `<div><dt>Tiempo</dt><dd>${duracion(Math.ceil(total / 300) * 300)}</dd></div>`)}
+    ${secciones.map((s) => `
+      <section class="plan">
+        <h2>${texto(s)}</h2>
+        <ol>${dia.prescripciones.filter((p) => p.seccion === s).map((p) => `
+          <li>${miniatura(datos.ejercicios[p.ejercicioId])}<span><b>${texto(datos.ejercicios[p.ejercicioId].nombre)}</b>${indicacion(p)}<br>Cerca de ${duracion(tiempoEstimado(p))}</span></li>`).join('')}</ol>
+      </section>`).join('')}
+    <p class="empezar"><button class="principal" data-accion="empezar" data-dia="${dia.id}">Empezar entrenamiento</button></p>`;
 }
 
 // Por si se entrena en un día distinto al programado.
@@ -178,16 +203,26 @@ function cierre(dia, sesion, faltan) {
     </section>`;
 }
 
+function avance(dia, p, series) {
+  const m = series.length && mejora(series, datos.ultimaVez(dia, series[0].ejercicioId, p.tipo)?.series ?? []);
+  if (!m) return '';
+  return `<mark>${m.kg ? `${numero(m.kg)} kg` : `${m.reps} ${p.unidad === 'seg' ? 's' : m.reps === 1 ? 'rep' : 'reps'}`} más que la última vez</mark>`;
+}
+
 function resumen(dia, sesion, hechas, total) {
+  const tiempo = datos.tiempo(dia.id);
+  const semana = datos.diasDe(dia.alumnoId).filter((d) => d.bloque === dia.bloque && d.semana === dia.semana);
   return `
     <section class="fin">
       <h2>Sesión terminada</h2>
-      <p>Registraste ${hechas} de ${total} series. Tu entrenador ya puede revisarla.</p>
+      <p>Registraste ${hechas} de ${total} series${tiempo && hechas ? ` en ${duracion(entrenado(tiempo))}` : ''}. Tu entrenador ya puede revisarla.</p>
+      <p>Esta semana llevas <b>${semana.filter((d) => datos.sesion(d.id).terminada).length} de ${semana.length}</b> entrenamientos.</p>
       <ul>
         ${dia.prescripciones.map((p) => {
           const series = datos.series(dia.id, p.id);
           const ej = datos.ejercicios[series[0]?.ejercicioId || p.ejercicioId];
-          return `<li>${miniatura(ej)}<span>${texto(ej.nombre)} <b>${series.map((s) => resultado(s, p.unidad)).join(' / ') || 'Sin registrar'}</b></span></li>`;
+          return `<li>${miniatura(ej)}<span>${texto(ej.nombre)} <b>${series.map((s) => resultado(s, p.unidad)).join(' / ') || 'Sin registrar'}</b>
+            ${tiempo?.ejercicios[p.id] ? `${duracion(tiempo.ejercicios[p.id] / 1000)}.` : ''} ${avance(dia, p, series)}</span></li>`;
         }).join('')}
       </ul>
       ${sesion.nota ? `<p class="nota">${texto(sesion.nota)}</p>` : ''}
@@ -199,6 +234,10 @@ function resumen(dia, sesion, hechas, total) {
 const valorDe = (campo) => leerNumero(document.getElementById(campo).value);
 
 export const accionesAlumno = {
+  empezar({ dia }) {
+    setTimeout(() => scrollTo(0, 0));
+    return acciones.empezar(dia);
+  },
   abrir({ dia, presc }, boton) {
     const estaba = boton.getAttribute('aria-expanded') === 'true';
     abierto.ejercicio[dia] = estaba ? '' : presc;
