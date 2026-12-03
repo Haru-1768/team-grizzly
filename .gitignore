@@ -1,0 +1,5 @@
+# Pueden traer datos de alumnos
+*.xlsx
+*.csv
+*.zip
+*.json

@@ -1,0 +1,235 @@
+import * as c from '../js/calculo.js';
+import { deFechaExcel, escribirXlsx, leerXlsx } from '../js/xlsx.js';
+import { comoPersona, crearBase } from './base.js';
+
+const lista = document.querySelector('#resultados');
+let fallas = 0;
+let total = 0;
+
+function anotar(nombre, ok, detalle = '') {
+  total += 1;
+  if (!ok) fallas += 1;
+  const li = document.createElement('li');
+  li.textContent = `${ok ? 'Bien' : 'FALLA'}: ${nombre}${ok ? '' : ` (${detalle})`}`;
+  li.style.color = ok ? '#1f6b3a' : '#b3261e';
+  lista.append(li);
+}
+const igual = (nombre, obtenido, esperado) =>
+  anotar(nombre, JSON.stringify(obtenido) === JSON.stringify(esperado), `${JSON.stringify(obtenido)} en vez de ${JSON.stringify(esperado)}`);
+
+// ---------- Cálculos ----------
+
+const descarga = { porcentaje: 75, reps: [3, 3], escala: 'rpe', esfuerzo: [] };
+const sugerir = (rpe) => c.sugerirCarga({
+  prescripcion: descarga, numero: 1, paso: 2.5, maximoPrevio: 188, anteriores: [], hechasHoy: [],
+  principalHoy: rpe && { kg: 160, reps: 3, esfuerzo: rpe },
+}).kg;
+igual('Principal 160×3 a RPE 8: descarga de 140 kg', sugerir(8), 140);
+igual('Principal 160×3 a RPE 9: descarga baja a 135 kg', sugerir(9), 135);
+igual('Sin serie principal usa el máximo anterior', sugerir(null), 140);
+igual('RPE por serie 6-7-7,5', [1, 2, 3].map((n) => c.esfuerzoObjetivo({ esfuerzo: [6, 7, 7.5] }, n)), [6, 7, 7.5]);
+igual('Acepta coma y punto en los decimales', [c.leerNumero('7,5'), c.leerNumero('7.5'), c.leerNumero('182-fallados')], [7.5, 7.5, null]);
+
+const lateral = { series: 3, reps: [12, 15], escala: 'rir', esfuerzo: [2], ejercicioId: 'a' };
+const hechas = (reps) => reps.map((r, i) => ({ numero: i + 1, reps: r, esfuerzo: 2, escala: 'rir', ejercicioId: 'a' }));
+igual('Laterales 15, 13 y 12: todavía no sube', c.dobleProgresion(lateral, hechas([15, 13, 12])), { enTope: 1, total: 3, tope: 15, subir: false });
+igual('Laterales 15, 15 y 15: sube la carga', c.dobleProgresion(lateral, hechas([15, 15, 15])).subir, true);
+igual('Una serie sin RIR anotado no se marca como más pesada', c.desvios(lateral, { ...hechas([12])[0], esfuerzo: null }), []);
+
+igual('Lee «12-15», «5» y «40 s»', ['12-15', '5', '40 s', '8/8/9'].map((t) => c.leerReps(t)), [
+  { reps: [12, 15], unidad: 'reps' }, { reps: [5, 5], unidad: 'reps' }, { reps: [40, 40], unidad: 'seg' }, null]);
+
+const casillas = (filas) => filas.map(([kg, reps, esfuerzo]) => ({ kg, reps, esfuerzo }));
+const leer = (filas, escala = 'rpe') => { try { return c.leerSeries(casillas(filas), escala); } catch (error) { return error.message; } };
+igual('Una casilla vacía vale lo de arriba', leer([['', '5', '8'], ['', '', ''], ['', '', '']]),
+  { series: 3, reps: [5, 5], unidad: 'reps', esfuerzo: [8], porcentaje: null, detalle: null });
+igual('Cada serie puede llevar sus kilos, reps y RPE', leer([['100', '5', '7'], ['102,5', '3', '8']]),
+  { series: 2, reps: [3, 5], unidad: 'reps', esfuerzo: [7, 8], porcentaje: null, detalle: [{ reps: [5, 5], kg: 100 }, { reps: [3, 3], kg: 102.5 }] });
+igual('Explica qué falta', [leer([['', '', '8']]), leer([['', '5', ''], ['', '', '8']]), leer([['', '5', '75'], ['', '', '80']], '%')],
+  ['en la serie 1 faltan las reps.', 'falta el RPE de la primera serie.', 'escribe un porcentaje, el mismo para todas las series.']);
+const variada = leer([['100', '5', '6'], ['', '', '7'], ['0', '8-10', '']]);
+igual('Lo guardado se vuelve a editar igual', c.leerSeries(c.escribirSeries({ ...variada, escala: 'rpe' }), 'rpe'), variada);
+igual('El peso que pone el entrenador manda sobre el sugerido',
+  c.sugerirCarga({ prescripcion: { ...variada, escala: 'rpe' }, numero: 1, paso: 2.5, maximoPrevio: 200, anteriores: [], hechasHoy: [] }).kg, 100);
+igual('Compara cada serie con sus propias reps y kilos',
+  [[1, 95, 5], [3, 60, 8]].map(([numero, kg, reps]) => c.desvios(variada, { numero, kg, reps, esfuerzo: 7, escala: 'rpe' })), [['menos peso', 'más pesada'], []]);
+
+// ---------- Excel ----------
+
+const ida = (filas) => c.juntarSeries(c.escribirSeries({ ...filas, escala: 'rpe' }));
+igual('En Excel, cada ejercicio ocupa una fila', [ida(variada), ida(leer([['', '5', '6'], ['', '', '7'], ['', '', '7,5']]))], [
+  { series: 3, reps: '5/5/8-10', kg: '100/100/0', esfuerzo: '6-7-7' }, { series: 3, reps: '5', kg: '', esfuerzo: '6-7-7,5' }]);
+const vuelta = (filas) => c.leerSeries(c.separarSeries(Object.fromEntries(Object.entries(ida(filas)).map(([k, v]) => [k, String(v)]))), 'rpe');
+igual('Lo que sale a Excel vuelve igual', vuelta(variada), variada);
+const separar = (valores) => { try { return c.separarSeries({ series: '3', reps: '5', kg: '', esfuerzo: '8', ...valores }).length; } catch (error) { return error.message; } };
+igual('Avisa si Excel cambió un valor a fecha o si sobran valores', [separar({}), separar({ reps: '46366' }), separar({ esfuerzo: '6-7-8-9' })],
+  [3, 'Excel convirtió un valor en fecha. Ponle formato de texto a esa celda y escríbelo de nuevo.', 'hay más valores que series.']);
+
+const columnas = [['Fecha', 12, 'fecha'], ['Texto', 20, 'texto'], ['Número', 9]];
+const hoja = { nombre: 'Día & más', columnas, filas: [[new Date(2026, 11, 7, 12), ' <6-7> «ñ»\n"b"', 7.5], [null, '', 0]] };
+igual('Un Excel escrito por la app se lee igual', (await leerXlsx(escribirXlsx([{ ...hoja, nombre: 'Otra', filas: [] }, hoja]), hoja.nombre)).map((f) => [f.numero, ...f.celdas]),
+  [[1, 'Fecha', 'Texto', 'Número'], [2, 46363, ' <6-7> «ñ»\n"b"', 7.5], [3, null, null, 0]]);
+igual('La fecha de Excel vuelve al mismo día', deFechaExcel(46363), '2026-12-07');
+igual('Rechaza un archivo que no es Excel', await leerXlsx(new Blob(['hola']), 'x').catch((error) => error.message), 'Ese archivo no es un Excel. Guárdalo como .xlsx y vuelve a subirlo.');
+
+// ---------- Permisos ----------
+
+const A = '00000000-0000-0000-0000-00000000000a';
+const B = '00000000-0000-0000-0000-00000000000b';
+const COACH = '00000000-0000-0000-0000-00000000000c';
+const id = (n) => `10000000-0000-0000-0000-0000000000${n}`;
+
+async function permisos() {
+  const db = await crearBase();
+  await db.exec(`
+    insert into invitaciones (codigo, nombre, rol) values ('${A}', 'A', 'alumno'), ('${B}', 'B', 'alumno'), ('${COACH}', 'Coach', 'entrenador');
+    insert into invitaciones (codigo, nombre, vence_en) values ('${id('99')}', 'Vencida', now() - interval '1 day');
+    insert into auth.users (id, raw_user_meta_data) values
+      ('${A}', '{"invitacion":"${A}", "rol":"entrenador"}'), ('${B}', '{"invitacion":"${B}"}'), ('${COACH}', '{"invitacion":"${COACH}"}');
+    insert into notas_privadas values ('${A}', 'nota del entrenador');
+    insert into ejercicios (id, nombre, grupo) values ('${id('01')}', 'Sentadilla de prueba', 'Cuádriceps');
+    insert into bloques values ('${id('11')}', '${A}', 'Bloque A', true), ('${id('12')}', '${B}', 'Bloque B', true), ('${id('13')}', '${A}', 'Borrador', false);
+    insert into dias (id, bloque_id, semana, foco) values
+      ('${id('21')}', '${id('11')}', 1, 'A'), ('${id('22')}', '${id('12')}', 1, 'B'), ('${id('23')}', '${id('13')}', 1, 'Borrador');
+    insert into prescripciones (id, dia_id, orden, seccion, ejercicio_id, series, reps_min, reps_max, esfuerzo) values
+      ('${id('31')}', '${id('21')}', 1, 'Fuerza', '${id('01')}', 3, 3, 3, '{6,7,7.5}'),
+      ('${id('32')}', '${id('22')}', 1, 'Fuerza', '${id('01')}', 3, 3, 3, '{8}');
+    insert into sesiones (id, alumno_id, dia_id) values ('${id('42')}', '${B}', '${id('22')}');
+    insert into series values ('${id('42')}', '${id('32')}', 1, '${id('01')}', 100, 3, 8);
+  `);
+
+  // Ejecuta como una persona con sesión iniciada. Devuelve las filas, o «rechazado».
+  async function como(quien, sql) {
+    try {
+      const r = await comoPersona(db, quien, sql);
+      return r.fields.length ? r.rows.length : r.affectedRows;
+    } catch {
+      return 'rechazado';
+    }
+  }
+  const serieDe = (sesion, presc, n) => `insert into series values ('${id(sesion)}', '${id(presc)}', ${n}, '${id('01')}', 100, 3, 7.5)`;
+
+  igual('A ve solo su programación publicada', await como(A, 'select * from prescripciones'), 1);
+  igual('A no ve las series de B', await como(A, 'select * from series'), 0);
+  igual('A no ve el perfil de B', await como(A, 'select * from perfiles'), 1);
+  igual('A no lee las notas privadas del entrenador', await como(A, 'select * from notas_privadas'), 0);
+  igual('A no puede convertirse en entrenador', await como(A, `update perfiles set rol = 'entrenador'`), 0);
+  igual('A no puede cambiar su programación', await como(A, 'update prescripciones set series = 1'), 0);
+  igual('A abre su sesión', await como(A, `insert into sesiones (id, alumno_id, dia_id) values ('${id('41')}', '${A}', '${id('21')}')`), 1);
+  igual('A registra su serie', await como(A, serieDe('41', '31', 1)), 1);
+  igual('Repetir el envío no duplica la serie', await como(A, serieDe('41', '31', 1)), 'rechazado');
+  igual('A corrige su serie', await como(A, 'update series set kg = 102.5'), 1);
+  igual('A no escribe en la sesión de B', await como(A, serieDe('42', '32', 2)), 'rechazado');
+  igual('A no abre una sesión a nombre de B', await como(A, `insert into sesiones (alumno_id, dia_id) values ('${B}', '${id('22')}')`), 'rechazado');
+  igual('A no borra las series de B', await como(A, `delete from series where sesion_id = '${id('42')}'`), 0);
+  igual('A no se marca como revisado', await como(A, `insert into revisiones values ('${id('41')}')`), 'rechazado');
+  igual('El entrenador ve las series de todos', await como(COACH, 'select * from series'), 2);
+  igual('El entrenador no reescribe lo ya entrenado', await como(COACH, `update prescripciones set series = 5 where id = '${id('31')}'`), 'rechazado');
+  igual('Sin iniciar sesión no se ve nada', await como(null, 'select * from perfiles'), 'rechazado');
+  igual('Sin iniciar sesión no se llama a ninguna función', await como(null, `select leer_todo('{}')`), 'rechazado');
+
+  const cuenta = (codigo) => db.query(`insert into auth.users (raw_user_meta_data) values ('{"invitacion":"${codigo}"}')`).then(() => 'creada', () => 'rechazada');
+  igual('Sin invitación no se crea una cuenta', await cuenta(''), 'rechazada');
+  igual('Una invitación sirve una sola vez', await cuenta(A), 'rechazada');
+  igual('Una invitación vencida no sirve', await cuenta(id('99')), 'rechazada');
+  igual('El rol sale de la invitación, no de lo que mande la persona', (await db.query(`select rol from perfiles where id = '${A}'`)).rows[0].rol, 'alumno');
+  igual('Un alumno no puede invitar', await como(A, `select invitar('{"nombre":"X"}')`), 'rechazado');
+
+  const leer = async (quien) => (await comoPersona(db, quien, `select leer_todo('{}') as r`)).rows[0].r;
+  await db.exec(`update dias set fecha = current_date`);
+  const deA = await leer(A);
+  igual('A recibe solo su perfil, sus días y sus series', [deA.alumnos.length, deA.dias.length, Object.keys(deA.series).length], [1, 1, 1]);
+  igual('El entrenador recibe a todos', (await leer(COACH)).alumnos.length, 2);
+  const serie = JSON.stringify({ diaId: id('21'), prescripcionId: id('31'), numero: 2, ejercicioId: id('01'), kg: 110, reps: 3, esfuerzo: 8 });
+  await como(A, `select guardar_serie('${serie}')`);
+  igual('Enviar dos veces la misma serie la deja una vez', [await como(A, `select guardar_serie('${serie}')`), await como(A, 'select * from series')], [1, 2]);
+  igual('B no registra series en el día de A', await como(B, `select guardar_serie('${serie}')`), 'rechazado');
+  igual('Un alumno no cambia su programación con las funciones', await como(A, `select guardar_dia('{"id":"${id('77')}","alumnoId":"${A}","bloque":"X","semana":1,"foco":"X","fecha":"2026-01-01","prescripciones":[]}')`), 'rechazado');
+  igual('Un alumno no borra un día', [await como(A, `select borrar_dia('{"id":"${id('23')}"}')`), (await db.query(`select * from dias where id = '${id('23')}'`)).rows.length], [1, 1]);
+
+  const conDetalle = { id: id('78'), alumnoId: A, bloque: 'Bloque A', semana: 2, foco: 'Detalle', fecha: new Date().toISOString().slice(0, 10), prescripciones: [{
+    id: id('79'), seccion: 'Fuerza', tipo: 'normal', ejercicioId: id('01'), series: 2, reps: [3, 5], unidad: 'reps', escala: 'rpe', esfuerzo: [8],
+    porcentaje: null, principalId: null, detalle: [{ reps: [5, 5], kg: 100 }, { reps: [3, 3], kg: null }], nota: '' }] };
+  await comoPersona(db, COACH, 'select guardar_dia($1::jsonb)', [JSON.stringify(conDetalle)]);
+  igual('Los kilos y reps de cada serie llegan al alumno', (await leer(A)).dias.find((d) => d.id === id('78')).prescripciones[0].detalle.map((s) => [s.kg, s.reps[0]]), [[100, 5], [null, 3]]);
+  await db.exec(`delete from dias where id = '${id('78')}'`);
+
+  const marca = (n) => `select guardar_marca('${JSON.stringify({ id: id(n), alumnoId: A, ejercicioId: id('01'), kg: 182.5, fecha: '2026-06-14', detalle: 'Test' })}')`;
+  await como(COACH, marca('81'));
+  await como(COACH, marca('81'));
+  igual('A recibe su 1RM probado una sola vez, y B no lo ve', [(await leer(A)).marcas.map((m) => [m.kg, m.fecha]), (await leer(B)).marcas], [[[182.5, '2026-06-14']], []]);
+  igual('Un alumno no anota ni borra un 1RM', [
+    await como(A, marca('82')), await como(A, `select borrar_marca('{"id":"${id('81')}"}')`), (await leer(A)).marcas.length], ['rechazado', 1, 1]);
+  await como(COACH, `select borrar_marca('{"id":"${id('81')}"}')`);
+  igual('El entrenador borra un 1RM', (await leer(COACH)).marcas, []);
+
+  const historial = async (quien, de) => (await comoPersona(db, quien, `select historial('{"alumnoId":"${de}"}') as r`)).rows[0].r;
+  await db.exec(`update dias set fecha = current_date - 200 where id = '${id('21')}'`);
+  igual('El historial llega más atrás que las 12 semanas de la copia', [
+    Object.keys((await leer(A)).series).length, (await historial(COACH, A)).map((f) => f.hechas.length)], [0, [2]]);
+  igual('B no ve el historial de A', await historial(B, A), []);
+
+  // ---------- Contraseña olvidada ----------
+
+  await db.exec(`update auth.users set email = 'b@ejemplo.cl' where id = '${B}'; insert into auth.sessions values ('${A}'), ('${B}')`);
+  const enlacePara = async (quien) => (await comoPersona(db, COACH, `select recuperar('{"alumnoId":"${quien}"}') as c`)).rows[0].c;
+  const cambiar = (codigo, clave) => comoPersona(db, null, 'select cambiar_clave($1::jsonb) as correo', [JSON.stringify({ codigo, clave })])
+    .then((r) => r.rows[0].correo, () => 'rechazado');
+  const anulado = await enlacePara(B);
+  const vigente = await enlacePara(B);
+  igual('Un alumno no puede crear enlaces ni ver los que hay', [await como(A, `select recuperar('{"alumnoId":"${B}"}')`), await como(A, 'select * from recuperaciones')], ['rechazado', 0]);
+  igual('Crear otro enlace anula el anterior', await cambiar(anulado, 'nueva-clave'), 'rechazado');
+  igual('Una contraseña corta no gasta el enlace', [await cambiar(vigente, 'corta'), await cambiar(vigente, 'nueva-clave')], ['rechazado', 'b@ejemplo.cl']);
+  igual('El enlace cambia solo esa cuenta y cierra sus sesiones', [
+    (await db.query(`select id from auth.users where encrypted_password = md5('nueva-clave')`)).rows, (await db.query('select user_id from auth.sessions')).rows,
+  ], [[{ id: B }], [{ user_id: A }]]);
+  igual('Un enlace sirve una sola vez', await cambiar(vigente, 'otra-clave'), 'rechazado');
+  const vencido = await enlacePara(B);
+  await db.exec(`update recuperaciones set vence_en = now() - interval '1 minute'`);
+  igual('Un enlace vencido no sirve', await cambiar(vencido, 'otra-clave'), 'rechazado');
+
+  // ---------- Respaldo ----------
+
+  const respaldar = async (quien) => (await comoPersona(db, quien, `select respaldo('{}') as r`)).rows[0].r;
+  const restaurar = async (base, quien, copia) => (await comoPersona(base, quien, 'select restaurar($1::jsonb) as n', [JSON.stringify(copia)])).rows[0].n;
+  const contar = async (base) => (await base.query(`select (select count(*)::int from dias) as dias, (select count(*)::int from series) as series,
+    (select count(*)::int from ejercicios) as ejercicios, (select count(*)::int from notas_privadas) as notas`)).rows[0];
+  const copia = await respaldar(COACH);
+  const completo = await contar(db);
+
+  const deAlumno = await respaldar(A);
+  igual('El respaldo de un alumno trae solo lo suyo', [deAlumno.perfiles.length, deAlumno.series.length, deAlumno.notas_privadas.length], [1, 2, 0]);
+  igual('Si no falta nada, recuperar no cambia nada', [await restaurar(db, COACH, copia), await contar(db)], [0, completo]);
+  await db.exec('delete from series; delete from sesiones; delete from bloques;');
+  await restaurar(db, COACH, copia);
+  igual('Recupera lo borrado por error', await contar(db), completo);
+  igual('Un alumno no puede cargar un respaldo', await restaurar(db, B, { ...copia, ejercicios: [{ id: id('66'), nombre: 'Colado', grupo: 'X', paso_kg: 1 }] }).catch(() => 'rechazado'), 'rechazado');
+
+  // Se pierde el proyecto completo: base vacía y cada persona crea otra cuenta, con otro identificador.
+  const nueva = await crearBase();
+  const cuentaNueva = (n, nombre, rol) => nueva.exec(`
+    insert into invitaciones (codigo, nombre, rol) values ('${id(n)}', '${nombre}', '${rol}');
+    insert into auth.users (id, raw_user_meta_data) values ('${id(n)}', '{"invitacion":"${id(n)}"}');`);
+  await cuentaNueva('51', 'Coach', 'entrenador');
+  await cuentaNueva('52', 'A', 'alumno');
+  await restaurar(nueva, id('51'), copia);
+  const seriesDe = async (n) => (await comoPersona(nueva, id(n), 'select * from series')).rows.length;
+  igual('En un proyecto nuevo, A recupera su historial y lo de B espera', [await seriesDe('52'), (await contar(nueva)).series], [2, 2]);
+  await cuentaNueva('53', 'B', 'alumno');
+  await restaurar(nueva, id('51'), copia);
+  igual('Cuando B crea su cuenta, se recupera todo', [await seriesDe('53'), await contar(nueva)], [1, completo]);
+
+  await nueva.exec('delete from series; delete from sesiones; delete from bloques;');
+  await nueva.exec(`delete from auth.users where id = '${id('52')}'`);
+  await cuentaNueva('54', 'A', 'alumno');
+  await cuentaNueva('55', 'A', 'alumno');
+  await restaurar(nueva, id('51'), copia);
+  igual('Si dos alumnos se llaman igual, no se mezclan', [await seriesDe('54'), await seriesDe('55')], [0, 0]);
+}
+
+try {
+  await permisos();
+} catch (error) {
+  anotar('Cargar la base de datos de prueba', false, error.message);
+}
+document.querySelector('#resumen').textContent = fallas ? `${fallas} de ${total} pruebas fallaron` : `Las ${total} pruebas pasaron`;

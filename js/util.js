@@ -1,0 +1,82 @@
+import { datos } from './almacen.js';
+import { esfuerzoObjetivo, numero, pedido } from './calculo.js';
+
+// Todo texto escrito por una persona pasa por aquí antes de mostrarse.
+export const texto = (t) =>
+  String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+const largo = new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+const corto = new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'short' });
+export const fechaLarga = (f) => largo.format(f).replace(/^./, (c) => c.toUpperCase());
+export const fechaCorta = (f) => corto.format(f);
+export const fechaCompleta = (f) => `${corto.format(f)} ${f.getFullYear()}`;
+
+export const rango = ([min, max]) => (min === max ? `${min}` : `${min} a ${max}`);
+
+const unir = (lista) => (lista.length > 1 ? `${lista.slice(0, -1).join(', ')} y ${lista.at(-1)}` : lista[0]);
+const conUnidad = (p, reps) => `${rango(reps)}${p.unidad === 'seg' ? ' s' : ''}`;
+
+// «3 × 5, RPE 6, 7 y 7,5», «3 × 12 a 15, RIR 2», «3 × 3 al 75 %», «100 kg × 5 y 90 kg × 8, RPE 8»
+export function indicacion(p) {
+  const reps = p.detalle
+    ? unir(p.detalle.map((s) => `${s.kg ? `${numero(s.kg)} kg × ` : ''}${conUnidad(p, s.reps)}`))
+    : `${p.series} × ${conUnidad(p, p.reps)}`;
+  if (p.porcentaje) return `${reps} al ${numero(p.porcentaje)} %`;
+  return p.esfuerzo.length ? `${reps}, ${p.escala.toUpperCase()} ${unir(p.esfuerzo.map(numero))}` : reps;
+}
+
+// Lo pedido en una sola serie: «5 reps, RPE 7» o «100 kg × 5 reps»
+export function indicacionSerie(p, n) {
+  const { reps, kg } = pedido(p, n);
+  const esfuerzo = esfuerzoObjetivo(p, n);
+  return `${kg ? `${numero(kg)} kg × ` : ''}${rango(reps)} ${p.unidad === 'seg' ? 's' : reps[1] === 1 ? 'rep' : 'reps'}${
+    p.porcentaje ? ` al ${numero(p.porcentaje)} %` : esfuerzo === null ? '' : `, ${p.escala.toUpperCase()} ${numero(esfuerzo)}`}`;
+}
+
+export function resultado(s, unidad) {
+  const reps = unidad === 'seg' ? `${s.reps} s` : s.reps;
+  return s.kg ? `${numero(s.kg)} × ${reps}` : `${reps}`;
+}
+
+// «160 × 3 @9» o «10 × 15 RIR 2». Lo que viene de una planilla puede no traer el RPE.
+export const conEsfuerzo = (s, unidad) =>
+  resultado(s, unidad) + (s.esfuerzo === null ? '' : ` ${s.escala === 'rpe' ? '@' : 'RIR '}${numero(s.esfuerzo)}`);
+
+// Fecha como la guarda la base de datos: 2026-12-03
+export const isoLocal = (f) => `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+
+export function descargar(archivo, nombre) {
+  const enlace = document.createElement('a');
+  enlace.href = URL.createObjectURL(archivo);
+  enlace.download = nombre;
+  enlace.click();
+  URL.revokeObjectURL(enlace.href);
+}
+
+// Aviso cuando lo registrado todavía no sube, o la nube rechazó algo.
+export function estadoNube() {
+  const n = datos.pendientes;
+  if (!datos.problema) return '';
+  return `<p class="estado-nube" role="status">${texto(datos.problema)}${n ? ` ${n === 1 ? 'Hay 1 cambio guardado' : `Hay ${n} cambios guardados`} en este dispositivo, sin subir.` : ''}</p>`;
+}
+
+const icono = (trazo) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${trazo}"/></svg>`;
+const menu = [
+  ['entrenador', 'Sesiones', 'M6 4h12v17H6zM9 4V2.5h6V4M9 13l2 2 4-4'],
+  ['alumnos', 'Alumnos', 'M12.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5c2 .8 3 2.6 3 5.5'],
+  ['ejercicios', 'Ejercicios', 'M7 6v12M3.5 9v6M17 6v12M20.5 9v6M7 12h10'],
+];
+const salida = icono('M14 4h6v16h-6M4 12h11M11 8l4 4-4 4');
+
+// Menú y encabezado de las pantallas del entrenador. En «botones» va lo que se puede hacer en esa pantalla.
+export const barra = (titulo, activo, botones = '') => `
+  <nav class="menu">
+    <img src="img/icono-192.png" alt="" width="44" height="44">
+    ${menu.map(([ruta, t, trazo]) => `<a href="#/${ruta}" ${ruta === activo ? 'aria-current="page"' : ''}>${icono(trazo)}${t}</a>`).join('')}
+    ${datos.esDemo ? `<a href="#/">${salida}Volver</a>` : `<button data-accion="salir">${salida}Salir</button>`}
+  </nav>
+  <header class="barra">
+    <h1>${texto(titulo)}</h1>
+    ${botones}
+    ${estadoNube()}
+  </header>`;

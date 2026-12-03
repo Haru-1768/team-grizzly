@@ -1,0 +1,275 @@
+// Guarda y lee los registros. Cada cambio queda primero en este dispositivo y después sube
+// a Supabase, así que se puede entrenar sin señal. En la demostración nunca sube nada.
+import { mejorMaximo } from './calculo.js';
+import { crearDemo } from './datos-demo.js';
+import { rpc, usuarioId } from './nube.js';
+
+const MODO_DEMO = 'grizzly-modo-demo';
+const vacio = () => ({ cola: {}, borradores: {}, cambios: {} });
+const sinDatos = () => ({ yo: null, alumnos: [], marcas: [], invitaciones: [], ejercicios: {}, dias: [], sesiones: {}, series: {} });
+
+let quien = null; // 'demo', el id de la persona, o null si nadie ha entrado
+let estado = vacio(); // lo de este dispositivo: cambios sin subir y lo que está a medio escribir
+let copia = {}; // lo último que mandó la nube
+let base = sinDatos(); // lo que se ve en pantalla: la copia más los cambios sin subir
+let problema = null;
+let historiales = {}; // por alumno, lo último que mandó la nube
+let avisar = () => {};
+
+const clave = () => `grizzly-${quien}`;
+const aFecha = (f) => (typeof f === 'string' ? new Date(`${f}T12:00:00`) : f);
+
+function leer(nombre) {
+  try {
+    return JSON.parse(localStorage.getItem(nombre) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function escribir(nombre = clave(), valor = estado) {
+  try {
+    localStorage.setItem(nombre, JSON.stringify(valor));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Una serie se identifica por día + prescripción + número: guardarla dos veces no la duplica.
+export const claveSerie = (diaId, prescripcionId, numero) => `${diaId}|${prescripcionId}|${numero}`;
+
+// ---------- Cambios ----------
+// Cada cambio sabe cómo se ve en pantalla (local) y qué función lo sube (nube).
+// Dos cambios con la misma llave son sobre lo mismo: manda el último.
+const tipos = {
+  serie: { llave: 'serie', nube: 'guardar_serie', local: (d) => { base.series[claveSerie(d.diaId, d.prescripcionId, d.numero)] = d; } },
+  borrarSerie: { llave: 'serie', nube: 'borrar_serie', local: (d) => { delete base.series[claveSerie(d.diaId, d.prescripcionId, d.numero)]; } },
+  sesion: {
+    llave: 'sesion', nube: 'guardar_sesion',
+    local: (d) => { base.sesiones[d.diaId] = { ...base.sesiones[d.diaId], ...d, ...('terminada' in d && { revisada: false }) }; },
+  },
+  revision: { llave: 'revision', nube: 'guardar_revision', local: (d) => { base.sesiones[d.diaId] = { ...base.sesiones[d.diaId], revisada: true }; } },
+  ejercicio: { llave: 'ejercicio', nube: 'guardar_ejercicio', local: (d) => { base.ejercicios[d.id] = d; } },
+  dia: {
+    llave: 'dia', nube: 'guardar_dia',
+    local: (d) => { base.dias = [...base.dias.filter((x) => x.id !== d.id), { ...d, fecha: aFecha(d.fecha) }]; },
+  },
+  borrarDia: { llave: 'dia', nube: 'borrar_dia', local: (d) => { base.dias = base.dias.filter((x) => x.id !== d.id); } },
+  marca: { llave: 'marca', nube: 'guardar_marca', local: (d) => { base.marcas = [...base.marcas.filter((x) => x.id !== d.id), d]; } },
+  borrarMarca: { llave: 'marca', nube: 'borrar_marca', local: (d) => { base.marcas = base.marcas.filter((x) => x.id !== d.id); } },
+};
+const delAlumno = ['serie', 'borrarSerie', 'sesion'];
+let espera;
+
+function cambiar(tipo, id, valores) {
+  const llave = `${tipos[tipo].llave}|${id}`;
+  const juntos = tipo === 'sesion' ? { ...estado.cola[llave]?.datos, ...valores } : valores;
+  delete estado.cola[llave]; // así el más nuevo queda al final de la fila
+  estado.cola[llave] = { tipo, datos: juntos };
+  tipos[tipo].local(valores);
+  clearTimeout(espera);
+  espera = setTimeout(sincronizar, 600);
+  return escribir();
+}
+
+function reconstruir() {
+  base = quien === 'demo' ? crearDemo() : { ...sinDatos(), ...structuredClone(copia) };
+  base.dias = base.dias.map((d) => ({ ...d, fecha: aFecha(d.fecha) }));
+  for (const c of Object.values(estado.cola)) tipos[c.tipo].local(c.datos);
+}
+
+// ---------- Sincronizar ----------
+let ocupado = false;
+let otraVez = false;
+
+export async function sincronizar() {
+  if (!quien || quien === 'demo') return;
+  if (ocupado) { otraVez = true; return; }
+  ocupado = true;
+  const deQuien = quien;
+  const loQueSeVe = () => JSON.stringify([copia, problema, Object.keys(estado.cola)]);
+  const antes = loQueSeVe();
+  let rechazo = null;
+  try {
+    for (const [llave, cambio] of Object.entries(estado.cola)) {
+      try {
+        await rpc(tipos[cambio.tipo].nube, cambio.datos);
+      } catch (error) {
+        if (error.temporal || error.vencida) throw error;
+        rechazo = error.message;
+        // Lo que registró un alumno nunca se descarta, aunque la nube lo rechace.
+        if (delAlumno.includes(cambio.tipo)) continue;
+      }
+      if (quien !== deQuien) return;
+      // Si cambió mientras subía, queda en la fila para la próxima vuelta.
+      if (estado.cola[llave] === cambio) delete estado.cola[llave];
+      escribir();
+    }
+    const nueva = await rpc('leer_todo');
+    if (quien !== deQuien) return;
+    copia = nueva;
+    escribir(`${clave()}-copia`, copia);
+    reconstruir();
+    problema = rechazo;
+  } catch (error) {
+    problema = error.vencida ? 'Tu sesión venció. Sal y vuelve a entrar: lo que registraste se mantiene.' : error.message;
+  } finally {
+    ocupado = false;
+    if (quien === deQuien && loQueSeVe() !== antes) avisar();
+    if (otraVez) { otraVez = false; sincronizar(); }
+  }
+}
+
+export const datos = {
+  get quien() { return quien; },
+  get esDemo() { return quien === 'demo'; },
+  get yo() { return base.yo; },
+  get alumnos() { return base.alumnos; },
+  get invitaciones() { return base.invitaciones; },
+  get ejercicios() { return base.ejercicios; },
+  // Registros que todavía no llegan a la nube, y por qué.
+  get pendientes() { return quien === 'demo' ? 0 : Object.keys(estado.cola).length; },
+  get problema() { return problema; },
+
+  dia: (id) => base.dias.find((d) => d.id === id),
+  alumno: (id) => base.alumnos.find((a) => a.id === id),
+  diasDe: (alumnoId) => base.dias.filter((d) => d.alumnoId === alumnoId).sort((a, b) => a.fecha - b.fecha),
+  // Los 1RM probados, primero el más reciente.
+  marcas: (alumnoId) =>
+    base.marcas.filter((m) => m.alumnoId === alumnoId).map((m) => ({ ...m, fecha: aFecha(m.fecha) })).sort((a, b) => b.fecha - a.fecha),
+  hoy: (alumnoId) => base.dias.find((d) => d.alumnoId === alumnoId && d.fecha.toDateString() === new Date().toDateString()),
+
+  series: (diaId, prescripcionId) =>
+    Object.values(base.series)
+      .filter((s) => s.diaId === diaId && (!prescripcionId || s.prescripcionId === prescripcionId))
+      .sort((a, b) => a.numero - b.numero),
+
+  sesion(diaId) {
+    const s = { terminada: false, revisada: false, nota: '', ...base.sesiones[diaId] };
+    return { ...s, estado: s.terminada ? 'terminada' : this.series(diaId).length ? 'en curso' : 'pendiente' };
+  },
+
+  // Ejercicio que se está usando: el programado o la alternativa que eligió el alumno.
+  ejercicioEnUso: (diaId, presc) => estado.cambios[`${diaId}|${presc.id}`] || presc.ejercicioId,
+
+  // Última vez que hizo ese ejercicio con el mismo propósito (principal, back-off o normal).
+  ultimaVez(diaActual, ejercicioId, tipo) {
+    const previos = this.diasDe(diaActual.alumnoId).filter((d) => d.fecha < diaActual.fecha).reverse();
+    for (const d of previos) {
+      const series = this.series(d.id).filter((s) => s.ejercicioId === ejercicioId && s.tipo === tipo);
+      if (series.length) return { fecha: d.fecha, series };
+    }
+    return null;
+  },
+
+  maximoPrevio(diaActual, ejercicioId) {
+    const seisSemanas = 42 * 24 * 3600 * 1000;
+    const previos = this.diasDe(diaActual.alumnoId)
+      .filter((d) => d.fecha < diaActual.fecha && diaActual.fecha - d.fecha <= seisSemanas).reverse();
+    for (const d of previos) {
+      const maximo = mejorMaximo(this.series(d.id).filter((s) => s.ejercicioId === ejercicioId));
+      if (maximo) return maximo;
+    }
+    return null;
+  },
+
+  borrador: (c) => estado.borradores[c] || {},
+
+  // Todo el historial de un alumno. Se pide al mirarlo, porque la copia trae solo 12 semanas.
+  historial(alumnoId) {
+    const h = historiales[alumnoId] ??= { pedido: 0 };
+    if (Date.now() - h.pedido > 60000) {
+      h.pedido = Date.now();
+      rpc('historial', { alumnoId }).then(
+        (filas) => { h.filas = filas.map((f) => ({ ...f, fecha: aFecha(f.fecha) })); h.problema = null; },
+        (error) => { h.problema = error.message; },
+      ).then(() => avisar());
+    }
+    return h;
+  },
+};
+
+// Devuelven false si el dispositivo no pudo guardar.
+export const acciones = {
+  guardarBorrador(c, valores) {
+    estado.borradores[c] = { ...estado.borradores[c], ...valores };
+    return escribir();
+  },
+  borrarBorrador(c) {
+    delete estado.borradores[c];
+    return escribir();
+  },
+  guardarSerie(serie) {
+    const c = claveSerie(serie.diaId, serie.prescripcionId, serie.numero);
+    delete estado.borradores[c];
+    return cambiar('serie', c, serie);
+  },
+  borrarSerie(c) {
+    const [diaId, prescripcionId, numero] = c.split('|');
+    delete estado.borradores[c];
+    return cambiar('borrarSerie', c, { diaId, prescripcionId, numero: Number(numero) });
+  },
+  cambiarEjercicio(diaId, prescripcionId, ejercicioId) {
+    estado.cambios[`${diaId}|${prescripcionId}`] = ejercicioId;
+    for (const c of Object.keys(estado.borradores)) {
+      if (c.startsWith(`${diaId}|${prescripcionId}|`)) delete estado.borradores[c];
+    }
+    return escribir();
+  },
+  guardarSesion: (diaId, valores) => cambiar('sesion', diaId, { diaId, ...valores }),
+  marcarRevisada: (diaId) => cambiar('revision', diaId, { diaId }),
+  guardarEjercicio: (e) => cambiar('ejercicio', e.id, e),
+  guardarDia: (d) => cambiar('dia', d.id, d),
+  borrarDia: (id) => cambiar('borrarDia', id, { id }),
+  guardarMarca: (m) => cambiar('marca', m.id, m),
+  borrarMarca: (id) => cambiar('borrarMarca', id, { id }),
+  reiniciar() {
+    estado = vacio();
+    reconstruir();
+    return escribir();
+  },
+};
+
+// ---------- Quién está usando la app ----------
+const persona = () => usuarioId() ?? (localStorage.getItem(MODO_DEMO) ? 'demo' : null);
+
+export function abrir() {
+  quien = persona();
+  problema = null;
+  historiales = {};
+  estado = { ...vacio(), ...(quien && leer(clave())) };
+  copia = quien ? leer(`${clave()}-copia`) : {};
+  reconstruir();
+  sincronizar();
+}
+
+export function usarDemo(si) {
+  if (si) localStorage.setItem(MODO_DEMO, '1');
+  else localStorage.removeItem(MODO_DEMO);
+  abrir();
+}
+
+// Al salir se borra la copia de este dispositivo, pero no lo que falte por subir.
+export function olvidar() {
+  localStorage.removeItem(`${clave()}-copia`);
+  if (!Object.keys(estado.cola).length) localStorage.removeItem(clave());
+}
+
+export function alCambiar(funcion) {
+  avisar = funcion;
+  // Si se registra en otra pestaña, esta se actualiza sola.
+  addEventListener('storage', (e) => {
+    if (e.key === 'grizzly-sesion' || e.key === MODO_DEMO) {
+      if (persona() === quien) return; // solo se renovó el acceso
+      abrir();
+    } else if (quien && e.key === clave()) {
+      estado = { ...vacio(), ...leer(clave()) };
+      reconstruir();
+    } else return;
+    avisar();
+  });
+  addEventListener('online', sincronizar);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
+  setInterval(() => { if (!document.hidden) sincronizar(); }, 60000);
+}

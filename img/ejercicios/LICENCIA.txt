@@ -1,0 +1,7 @@
+Dibujos de ejercicios
+
+Autores: Everkinetic (https://github.com/everkinetic/data) y Bryl Lim, Workout Guide (https://github.com/bryllim/workout-guide).
+Licencia: Creative Commons Atribución-CompartirIgual 4.0, https://creativecommons.org/licenses/by-sa/4.0/deed.es
+
+Cambios: se eligió un cuadro de cada ejercicio, se recortó el borde, se cambió el color y se engrosaron algunas líneas.
+Estas versiones se comparten con la misma licencia.

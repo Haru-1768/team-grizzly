@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es-CL">
+<!-- La app completa contra una base de datos local, para probar sin tocar la de verdad. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prueba de la app</title>
+  <link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+  <div id="app"></div>
+  <p id="aviso" role="status" hidden></p>
+  <script type="module">
+    import { NUBE } from './js/config.js';
+    import { comoPersona, crearBase } from './pruebas/base.js';
+
+    const real = window.fetch.bind(window);
+    const db = await crearBase('idb://grizzly-prueba');
+
+    const json = (cuerpo, status = 200) => new Response(JSON.stringify(cuerpo), { status });
+    const sesion = (id) => json({ user: { id }, access_token: id, refresh_token: id, expires_in: 3600 });
+    let fila = Promise.resolve(); // una consulta a la vez, porque comparten conexión
+
+    async function responder(ruta, o) {
+      const c = JSON.parse(o.body);
+      if (ruta.startsWith('/auth/v1/signup')) {
+        try {
+          const { rows } = await db.query('insert into auth.users (email, encrypted_password, raw_user_meta_data) values ($1, md5($2), $3) returning id', [c.email, c.password, c.data]);
+          return sesion(rows[0].id);
+        } catch { return json({ error_code: 'unexpected_failure', msg: 'Database error saving new user' }, 500); }
+      }
+      if (ruta.startsWith('/auth/v1/token')) {
+        if (c.refresh_token) return sesion(c.refresh_token);
+        const { rows } = await db.query('select id from auth.users where email = $1 and encrypted_password = md5($2)', [c.email, c.password]);
+        return rows[0] ? sesion(rows[0].id) : json({ error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400);
+      }
+      if (ruta.startsWith('/auth/v1/logout')) return json(null);
+      const funcion = /rpc\/(\w+)/.exec(ruta)[1];
+      try {
+        const { rows } = await comoPersona(db, o.headers.Authorization?.slice(7), `select public.${funcion}($1::jsonb) as r`, [JSON.stringify(c.p)]);
+        return json(rows[0]?.r ?? null);
+      } catch (error) { return json({ message: error.message, code: error.code }, 400); }
+    }
+    window.sinRed = false;
+    window.fetch = (r, o) => {
+      if (typeof r !== 'string' || !r.startsWith(NUBE)) return real(r, o);
+      if (window.sinRed) return Promise.reject(new TypeError('sin red'));
+      const respuesta = fila.then(() => responder(r.slice(NUBE.length), o));
+      fila = respuesta.catch(() => {});
+      return respuesta;
+    };
+    window.db = db;
+    await import('./js/app.js');
+    window.lista = true;
+  </script>
+</body>
+</html>
