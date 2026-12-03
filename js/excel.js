@@ -146,8 +146,10 @@ export function vistaExcel(alumnoId) {
       </section>
       <section>
         <h2>Programar desde Excel</h2>
+        <p>Sirve para cambiar muchas semanas de una vez. El alumno ve lo que está en la página: si cambias el Excel, no pasa nada hasta que lo subas.</p>
         <p>Descarga el Excel, cambia o agrega filas en la hoja «${HOJA}» y súbelo aquí. Antes de guardar verás qué cambia.
-          Usa siempre uno recién descargado: uno antiguo deshace lo que hayas cambiado después en la app.</p>
+          Usa siempre uno recién descargado: uno antiguo deshace lo que hayas cambiado después en la página.
+          Para eliminar un día o una semana, hazlo en <a href="#/ficha/${alumnoId}">sus semanas</a>.</p>
         <p>Cada fila es un ejercicio. En reps puedes poner <b>5</b>, <b>8-10</b> o <b>5/3/3</b>, y en intensidad <b>8</b> o <b>6-7-7,5</b>.
           En tipos, <b>W</b> es calentamiento, <b>F</b> al fallo y <b>D</b> descendente: <b>W/1/1/F</b>.</p>
         <input type="file" accept=".xlsx" data-accion="revisarExcel" data-alumno="${alumnoId}" aria-label="Excel con la programación">

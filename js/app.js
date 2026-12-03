@@ -61,6 +61,12 @@ function vista(ruta, id, otro) {
 
 let escribiendo = false; // hay un formulario a medio llenar
 
+// Las semanas quedan abiertas o cerradas como las dejó el entrenador.
+const semanasAbiertas = new Map();
+app.addEventListener('toggle', ({ target: t }) => {
+  if (t.dataset.semana) semanasAbiertas.set(t.dataset.semana, t.open);
+}, true);
+
 function dibujar() {
   escribiendo = false;
   const [, ruta, id, otro] = location.hash.split('/');
@@ -68,6 +74,7 @@ function dibujar() {
   const deslizado = app.querySelector('.biblioteca ul')?.scrollTop;
   app.innerHTML = vista(ruta, id, otro);
   document.body.className = app.querySelector('.panel') ? 'claro' : '';
+  for (const s of app.querySelectorAll('[data-semana]')) s.open = semanasAbiertas.get(s.dataset.semana) ?? s.open;
   if (deslizado) app.querySelector('.biblioteca ul')?.scrollTo(0, deslizado);
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
 }

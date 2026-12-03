@@ -85,11 +85,9 @@ function tarjeta(f, i, total) {
         ${miniatura(e)}<h2>${nombre}</h2>
         <label>Descanso <select id="f${i}-descanso" ${comun} data-campo="descanso">${opcion('', 'No', f.descanso)}
           ${[...new Set([...DESCANSOS, Number(f.descanso)])].filter(Boolean).sort((a, b) => a - b).map((s) => opcion(s, minutos(s), Number(f.descanso))).join('')}</select></label>
-        ${masOpciones(`f${i}-opciones`, `Opciones de ${e.nombre}`, `
-          <button data-accion="cambiarFila" data-id="${f.id}">Cambiar ejercicio</button>
+        ${masOpciones(`f${i}-opciones`, `Mover ${e.nombre}`, `
           <button data-accion="moverFila" data-fila="${i}" data-a="${i - 1}" ${i ? '' : 'disabled'}>Subir</button>
-          <button data-accion="moverFila" data-fila="${i}" data-a="${i + 1}" ${i < total - 1 ? '' : 'disabled'}>Bajar</button>
-          <button data-accion="quitarFila" data-fila="${i}">Quitar del día</button>`)}
+          <button data-accion="moverFila" data-fila="${i}" data-a="${i + 1}" ${i < total - 1 ? '' : 'disabled'}>Bajar</button>`)}
       </header>
       <div class="detalles">
         <textarea id="f${i}-nota" ${comun} data-campo="nota" rows="1" aria-label="Nota para el alumno" placeholder="Nota para el alumno">${texto(f.nota)}</textarea>
@@ -110,7 +108,11 @@ function tarjeta(f, i, total) {
             <td><button data-accion="quitarSerie" data-fila="${i}" data-serie="${n}" aria-label="Quitar serie ${n + 1}" ${f.series.length > 1 ? '' : 'disabled'}>×</button></td></tr>`;
         }).join('')}</tbody>
       </table>
-      <button class="secundario" data-accion="agregarSerie" data-fila="${i}">Agregar serie</button>
+      <div class="botones">
+        <button class="secundario" data-accion="agregarSerie" data-fila="${i}">Agregar serie</button>
+        <button class="secundario" data-accion="cambiarFila" data-id="${f.id}">Cambiar ejercicio</button>
+        <button class="secundario" data-accion="quitarFila" data-fila="${i}">Quitar ejercicio</button>
+      </div>
     </section>`;
 }
 

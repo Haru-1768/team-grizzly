@@ -48,6 +48,7 @@ span.mini { display: grid; place-items: center; background: var(--campo); color:
 .descanso b { font-size: 1.25rem; }
 .descanso button { min-height: 48px; padding: 0 .9rem; font-weight: 600; }
 [hidden] { display: none !important; }
+.oculto { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
 
 /* Inicio */
 .inicio { max-width: 26rem; margin: auto; padding: 2rem 1.25rem; display: grid; gap: .9rem; }
@@ -194,13 +195,15 @@ a.principal, a.secundario { display: grid; place-items: center; text-decoration:
 .respaldo [type=file] { border: 0; background: none; max-width: 100%; }
 
 /* Las semanas de un alumno */
-.carpeta summary { padding: .5rem 0; cursor: pointer; color: var(--suave); }
+.carpeta { position: relative; }
+.carpeta > .enlace { position: absolute; top: 0; right: 0; }
+.carpeta summary { padding: .5rem 13rem .5rem 0; cursor: pointer; color: var(--suave); }
 .carpeta summary b { margin: 0 .5rem 0 .25rem; font-size: 1.1rem; color: var(--texto); }
 .rutinas { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1rem; padding: .5rem 0 1rem; }
-.rutina { position: relative; display: grid; border-radius: 12px; background: var(--panel); }
+.rutina { display: grid; grid-template-rows: 1fr auto; border-radius: 12px; background: var(--panel); }
 .rutina > a { display: grid; gap: .3rem; align-content: start; padding: 1.1rem 1.25rem; text-decoration: none; color: var(--suave); }
-.rutina > .mas { position: absolute; top: .6rem; right: .5rem; }
-.rutina > a b { padding-right: 2rem; }
+.rutina > div { display: flex; flex-wrap: wrap; gap: 0 1rem; padding: 0 1rem .5rem; }
+a.enlace { display: flex; align-items: center; }
 .rutinas b { font-size: 1.05rem; color: var(--texto); }
 
 /* Un día: cada ejercicio es una tarjeta con una fila por serie */
@@ -222,6 +225,8 @@ a.principal, a.secundario { display: grid; place-items: center; text-decoration:
 .editor .tarjeta :is(th, td) { padding: .25rem .5rem .25rem 0; border: 0; vertical-align: middle; }
 .editor .tarjeta td input { width: 100%; padding: 0 .2rem; text-align: center; }
 .editor .tarjeta thead { text-align: center; }
+.editor .tarjeta .botones { gap: .5rem; }
+.editor .tarjeta .botones > * { flex: 1 1 auto; }
 .editor ::placeholder { color: #94877b; }
 .editor .tarjeta td:last-child { width: 1%; padding-right: 0; }
 .editor .tarjeta td button { width: 40px; height: 44px; font-size: 1.2rem; color: var(--suave); }
@@ -276,6 +281,8 @@ a.principal, a.secundario { display: grid; place-items: center; text-decoration:
   .barra { position: static; }
   .barra h1 { flex: 1; }
   .detalles { grid-template-columns: minmax(0, 1fr); }
+  .carpeta > .enlace { position: static; }
+  .carpeta summary { padding-right: 0; }
   .barra .principal { margin: 0; width: 100%; }
   .panel { padding-bottom: 7rem; }
   .dos { grid-template-columns: minmax(0, 1fr); }

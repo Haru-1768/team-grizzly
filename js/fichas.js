@@ -2,7 +2,7 @@
 import { acciones, datos, sincronizar } from './almacen.js';
 import { rpc } from './nube.js';
 import { seccionRespaldo } from './respaldo.js';
-import { barra, fechaCorta, fechaLarga, isoLocal, masOpciones, texto } from './util.js';
+import { barra, fechaCorta, fechaLarga, isoLocal, texto } from './util.js';
 
 function compartir(mensaje, ruta) {
   const enlace = `${location.origin}${location.pathname}#/${ruta}`;
@@ -49,25 +49,30 @@ function semanas(alumnoId) {
 
 const estados = { terminada: 'Terminada', 'en curso': 'En curso', pendiente: 'Sin empezar' };
 const sinEmpezar = (d) => datos.sesion(d.id).estado === 'pendiente';
+const nombreSemana = (d) => `${d.bloque}, semana ${d.semana}`;
 
 const rutina = (d) => `
   <div class="rutina">
     <a href="#/entrenador/${d.id}"><b>${texto(d.foco)}</b><span>${fechaLarga(d.fecha)}. ${estados[datos.sesion(d.id).estado]}</span>
       <span>${[...new Set(d.prescripciones.map((p) => texto(datos.ejercicios[p.ejercicioId].nombre)))].join(', ')}</span></a>
-    ${sinEmpezar(d) ? masOpciones(`dia-${d.id}`, `Opciones de ${d.foco}`, `
-      <a href="#/editar/${d.id}">Editar día</a>
-      <button data-accion="borrarDias" data-dias="${d.id}">Eliminar día</button>`) : ''}
+    ${sinEmpezar(d) ? `<div>
+      <a class="enlace" href="#/editar/${d.id}">Editar ejercicios</a>
+      <button class="enlace" data-accion="borrarDias" data-dias="${d.id}">Eliminar día</button></div>` : ''}
   </div>`;
 
 function carpeta(dias, abierta) {
   const libres = dias.filter(sinEmpezar);
+  const entera = libres.length === dias.length;
+  const nombre = texto(nombreSemana(dias[0]));
   return `
-    <details class="carpeta" ${abierta ? 'open' : ''}>
-      <summary><b>${texto(dias[0].bloque)}, semana ${dias[0].semana}</b> ${fechaCorta(dias[0].fecha)} al ${fechaCorta(dias.at(-1).fecha)}</summary>
-      <div class="rutinas">${dias.map(rutina).join('')}</div>
-      ${libres.length > 1 ? `<button class="enlace" data-accion="borrarDias" data-dias="${libres.map((d) => d.id)}">Eliminar ${
-        libres.length === dias.length ? `la semana ${dias[0].semana}` : `los ${libres.length} días sin empezar`}</button>` : ''}
-    </details>`;
+    <div class="carpeta">
+      <details data-semana="${dias[0].alumnoId}, ${nombre}" ${abierta ? 'open' : ''}>
+        <summary><b>${nombre}</b> ${fechaCorta(dias[0].fecha)} al ${fechaCorta(dias.at(-1).fecha)}</summary>
+        <div class="rutinas">${dias.map(rutina).join('')}</div>
+      </details>
+      ${entera || libres.length > 1 ? `<button class="enlace" data-accion="borrarDias" data-dias="${libres.map((d) => d.id)}">${
+        entera ? 'Eliminar semana' : `Eliminar ${libres.length} días sin empezar`}<span class="oculto">: ${nombre}</span></button>` : ''}
+    </div>`;
 }
 
 export function vistaFicha(alumnoId) {
@@ -82,7 +87,7 @@ export function vistaFicha(alumnoId) {
     <main class="panel dos">
       <div class="columna">
         ${vigentes.map((dias, i) => carpeta(dias, !i)).join('')}
-        ${anteriores.length ? `<h2>Semanas anteriores</h2>${anteriores.map((dias, i) => carpeta(dias, !i && !vigentes.length)).join('')}` : ''}
+        ${anteriores.length ? `<h2>Semanas anteriores</h2><p>Lo que el alumno ya registró no se puede eliminar, para no perder su historial.</p>${anteriores.map((dias, i) => carpeta(dias, !i && !vigentes.length)).join('')}` : ''}
         ${lista.length ? '' : '<section><p>Este alumno todavía no tiene programación. Agrega su primer día.</p></section>'}
       </div>
       <aside class="lado">
@@ -91,7 +96,7 @@ export function vistaFicha(alumnoId) {
           ${lista.length ? `<button class="secundario" data-accion="copiarSemana" data-alumno="${alumnoId}">Copiar la semana ${ultima} como semana ${ultima + 1}</button>` : ''}
           <a class="secundario" href="#/marcas/${alumnoId}">1RM probados</a>
           ${datos.esDemo ? '' : `<a class="secundario" href="#/historial/${alumnoId}">Historial de movimientos</a>
-          <a class="secundario" href="#/excel/${alumnoId}">Excel</a>${claveOlvidada(alumno)}`}
+          <a class="secundario" href="#/excel/${alumnoId}">Descargar o subir Excel</a>${claveOlvidada(alumno)}`}
         </section>
       </aside>
     </main>`;
@@ -145,7 +150,7 @@ export const accionesFichas = {
     const borrados = dias.split(',').map((id) => datos.dia(id));
     location.hash = `#/ficha/${borrados[0].alumnoId}`;
     return borrados.map((d) => acciones.borrarDia(d.id)).every(Boolean) && {
-      aviso: borrados.length > 1 ? `Eliminaste ${borrados.length} días.` : `Eliminaste «${borrados[0].foco}».`,
+      aviso: borrados.length > 1 ? `Eliminaste ${borrados.length} días de ${nombreSemana(borrados[0])}.` : `Eliminaste «${borrados[0].foco}».`,
       deshacer: () => borrados.map((d) => acciones.guardarDia({ ...d, fecha: isoLocal(d.fecha) })).every(Boolean),
     };
   },
