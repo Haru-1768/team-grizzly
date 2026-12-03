@@ -1,115 +1,27 @@
-// Lo que el entrenador prepara: alumnos, semanas y ejercicios.
-import { acciones, datos, sincronizar } from './almacen.js';
-import { escribirSeries, leerNumero, leerSeries, numero } from './calculo.js';
-import { CREDITOS, miniatura, resumen, sinTildes } from './figuras.js';
-import { rpc } from './nube.js';
-import { seccionRespaldo } from './respaldo.js';
-import { barra, fechaCorta, fechaLarga, isoLocal, texto } from './util.js';
+// El editor de un día y la biblioteca de ejercicios.
+import { acciones, datos } from './almacen.js';
+import { escribirSeries, heredado, leerNumero, leerSeries, llevaEsfuerzo, numero } from './calculo.js';
+import { CREDITOS, DIBUJADOS, dibujo, imagen, miniatura, resumen, sinTildes } from './figuras.js';
+import { barra, isoLocal, masOpciones, minutos, texto, TIPOS } from './util.js';
 
 const nuevoId = () => crypto.randomUUID();
-
-// ---------- Alumnos ----------
-
-function compartir(mensaje, ruta) {
-  const enlace = `${location.origin}${location.pathname}#/${ruta}`;
-  return `
-    <a href="https://wa.me/?text=${encodeURIComponent(`${mensaje} ${enlace}`)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>
-    <button class="enlace" data-accion="copiarEnlace" data-enlace="${enlace}">Copiar enlace</button>`;
-}
-
-export const vistaAlumnos = () => `
-  ${barra('Alumnos', 'alumnos')}
-  <main class="panel">
-    <section>
-      ${datos.alumnos.length ? `<ul class="filas">${datos.alumnos.map((a) => {
-        const dias = datos.diasDe(a.id);
-        return `<li><a href="#/ficha/${a.id}"><span class="mini">${texto(a.nombre[0])}</span><b>${texto(a.nombre)}</b><span>${texto(a.disciplina)}</span>
-          <span>${dias.length ? `Programado hasta el ${fechaCorta(dias.at(-1).fecha)}` : 'Sin programación'}</span></a></li>`;
-      }).join('')}</ul>` : '<p>Todavía no hay alumnos. Invita al primero.</p>'}
-    </section>
-    ${datos.esDemo ? '' : `
-    <section>
-      <h2>Invitar a un alumno</h2>
-      <form class="linea" data-accion="invitar">
-        <label>Nombre <input name="nombre" required></label>
-        <label>Disciplina <select name="disciplina"><option>Powerlifting</option><option>Fisicoculturismo</option><option>Powerbuilding</option></select></label>
-        <button class="principal">Crear invitación</button>
-      </form>
-      ${datos.invitaciones.map((i) => `
-        <p class="invitacion"><b>${texto(i.nombre)}</b> todavía no crea su cuenta.
-          ${compartir(`Hola ${i.nombre}, crea tu cuenta de Team Grizzly aquí:`, `invitacion/${i.codigo}`)}</p>`).join('')}
-      <p>Cada enlace sirve para una sola cuenta y dura 7 días.</p>
-    </section>`}
-    ${seccionRespaldo()}
-  </main>`;
-
-// ---------- Ficha: las semanas de un alumno ----------
-
-function semanas(alumnoId) {
-  const grupos = new Map();
-  for (const d of datos.diasDe(alumnoId)) {
-    const llave = `${d.bloque}|${d.semana}`;
-    if (!grupos.has(llave)) grupos.set(llave, []);
-    grupos.get(llave).push(d);
-  }
-  return [...grupos.values()];
-}
-
-const estados = { terminada: 'Terminada', 'en curso': 'En curso', pendiente: 'Sin empezar' };
-
-const carpeta = (dias, abierta) => `
-  <details class="carpeta" ${abierta ? 'open' : ''}>
-    <summary><b>${texto(dias[0].bloque)}, semana ${dias[0].semana}</b> ${fechaCorta(dias[0].fecha)} al ${fechaCorta(dias.at(-1).fecha)}</summary>
-    <div class="rutinas">${dias.map((d) => `
-      <a href="#/entrenador/${d.id}"><b>${texto(d.foco)}</b><span>${fechaLarga(d.fecha)}. ${estados[datos.sesion(d.id).estado]}</span>
-        <span>${[...new Set(d.prescripciones.map((p) => texto(datos.ejercicios[p.ejercicioId].nombre)))].join(', ')}</span></a>`).join('')}</div>
-  </details>`;
-
-export function vistaFicha(alumnoId) {
-  const alumno = datos.alumno(alumnoId);
-  const lista = semanas(alumnoId);
-  const hoy = new Date().setHours(0, 0, 0, 0);
-  const vigentes = lista.filter((dias) => dias.at(-1).fecha >= hoy);
-  const anteriores = lista.filter((dias) => dias.at(-1).fecha < hoy).reverse();
-  const ultima = lista.at(-1)?.[0].semana;
-  return `
-    ${barra(alumno.nombre, 'alumnos')}
-    <main class="panel dos">
-      <div class="columna">
-        ${vigentes.map((dias, i) => carpeta(dias, !i)).join('')}
-        ${anteriores.length ? `<h2>Semanas anteriores</h2>${anteriores.map((dias, i) => carpeta(dias, !i && !vigentes.length)).join('')}` : ''}
-        ${lista.length ? '' : '<section><p>Este alumno todavía no tiene programación. Agrega su primer día.</p></section>'}
-      </div>
-      <aside class="lado">
-        <section class="opciones">
-          <a class="principal" href="#/nuevo/${alumnoId}">Agregar día</a>
-          ${lista.length ? `<button class="secundario" data-accion="copiarSemana" data-alumno="${alumnoId}">Copiar la semana ${ultima} como semana ${ultima + 1}</button>` : ''}
-          <a class="secundario" href="#/marcas/${alumnoId}">1RM probados</a>
-          ${datos.esDemo ? '' : `<a class="secundario" href="#/historial/${alumnoId}">Historial de movimientos</a>
-          <a class="secundario" href="#/excel/${alumnoId}">Excel</a>${claveOlvidada(alumno)}`}
-        </section>
-      </aside>
-    </main>`;
-}
-
-let recuperacion = null; // el último enlace creado para cambiar una contraseña
-
-const claveOlvidada = (alumno) => (recuperacion?.alumno === alumno.id
-  ? `<p class="invitacion">Este enlace sirve una vez y dura 24 horas.
-      ${compartir(`Hola ${alumno.nombre}, elige tu contraseña nueva de Team Grizzly aquí:`, `clave/${recuperacion.codigo}`)}</p>`
-  : `<p><button class="enlace" data-accion="recuperar" data-alumno="${alumno.id}">Crear enlace para cambiar su contraseña</button></p>`);
+const opcion = (valor, nombre, elegido) => `<option value="${texto(valor)}" ${valor === elegido ? 'selected' : ''}>${texto(nombre)}</option>`;
 
 // ---------- Editor de un día ----------
 
-let edicion = null; // lo que se está escribiendo, hasta guardarlo
+// Lo que se está escribiendo, hasta guardarlo. No se pierde si la página se vuelve a cargar.
+let edicion = JSON.parse(sessionStorage.getItem('grizzly-edicion'));
+addEventListener('pagehide', () => sessionStorage.setItem('grizzly-edicion', JSON.stringify(edicion)));
 
+const serieVacia = () => ({ tipo: '', kg: '', reps: '', esfuerzo: '' });
 const filaVacia = (ejercicioId, seccion = 'Fuerza') => ({
-  id: nuevoId(), seccion, ejercicioId, escala: seccion === 'Fuerza' ? 'rpe' : 'rir', nota: '', series: [serieVacia(), serieVacia(), serieVacia()],
+  id: nuevoId(), seccion, ejercicioId, escala: seccion === 'Fuerza' ? 'rpe' : 'rir', descanso: '', nota: '',
+  series: [serieVacia(), serieVacia(), serieVacia()],
 });
-const serieVacia = () => ({ kg: '', reps: '', esfuerzo: '' });
 
 export const aFila = (p) => ({
-  id: p.id, seccion: p.seccion, ejercicioId: p.ejercicioId, escala: p.porcentaje ? '%' : p.escala, nota: p.nota, series: escribirSeries(p),
+  id: p.id, seccion: p.seccion, ejercicioId: p.ejercicioId, escala: p.porcentaje ? '%' : p.escala, descanso: p.descanso ?? '', nota: p.nota,
+  series: escribirSeries(p),
 });
 
 function abrirEdicion(ruta, id) {
@@ -120,79 +32,113 @@ function abrirEdicion(ruta, id) {
     foco: dia?.foco ?? '', fecha: isoLocal(dia?.fecha ?? new Date()),
     bloque: dia?.bloque ?? ultimo?.bloque ?? 'Bloque 1', semana: String(dia?.semana ?? ultimo?.semana ?? 1),
     filas: dia ? dia.prescripciones.map(aFila) : [],
+    cambiar: '', // la tarjeta a la que se le está cambiando el ejercicio
   };
 }
 
 export function vistaEditar(ruta, id) {
   if (edicion?.de !== `${ruta}/${id}`) abrirEdicion(ruta, id);
   const e = edicion;
+  const cambiando = e.filas.find((f) => f.id === e.cambiar);
   const general = (campo, etiqueta, tipo = 'text') => `
     <label>${etiqueta} <input id="dia-${campo}" type="${tipo}" data-accion="campoDia" data-campo="${campo}" value="${texto(e[campo])}"></label>`;
   return `
-    ${barra(`${datos.alumno(e.alumnoId).nombre}: ${e.existe ? 'editar día' : 'día nuevo'}`, 'alumnos', '<button class="principal" data-accion="guardarDia">Guardar día</button>')}
+    ${barra(`${datos.alumno(e.alumnoId).nombre}: ${e.existe ? 'editar día' : 'día nuevo'}`, 'alumnos', `
+      ${masOpciones('opciones-dia', 'Opciones del día', `
+        <button data-accion="descartar">Descartar cambios</button>
+        ${e.existe ? `<button data-accion="borrarDias" data-dias="${e.id}">Eliminar día</button>` : ''}`)}
+      <button class="principal" data-accion="guardarDia">Guardar día</button>`)}
     <main class="panel dos editor">
       <div class="columna">
         <section class="linea">${general('foco', 'Nombre del día')}${general('fecha', 'Fecha', 'date')}${general('bloque', 'Bloque')}${general('semana', 'Semana', 'number')}</section>
         ${e.filas.map((f, i) => tarjeta(f, i, e.filas.length)).join('') || '<section><p>Toca un ejercicio de la biblioteca para agregarlo.</p></section>'}
         <datalist id="lista-secciones"><option value="Fuerza"><option value="Complementario"><option value="Hipertrofia"></datalist>
         ${e.filas.length ? `<p>Una casilla vacía vale lo mismo que la de arriba. En reps puedes poner <b>5</b>, <b>12-15</b> o <b>40 s</b>.
+          Toca el número de una serie para marcarla como calentamiento, al fallo o descendente.
           Con <b>%</b>, el peso sale de lo que el alumno haga ese día en la tarjeta anterior del mismo ejercicio.</p>` : ''}
-        ${e.existe ? `<p><button class="enlace" data-accion="borrarDia">${e.borrar ? 'Sí, borrar este día' : 'Borrar día'}</button></p>` : ''}
       </div>
       <aside class="lado">
-        ${resumen(e.filas.map((f) => [datos.ejercicios[f.ejercicioId], f.series.length]))}
-        ${biblioteca((id, x) => `<button data-accion="agregarFila" data-id="${id}" aria-label="Agregar ${texto(x.nombre)}">${enBiblioteca(x)}<i aria-hidden="true">+</i></button>`)}
+        ${resumen(e.filas.map((f) => [datos.ejercicios[f.ejercicioId], f.series.filter((s) => s.tipo !== 'W').length]))}
+        ${biblioteca(
+          (x, j) => `<button data-accion="elegir" data-id="${x}" aria-label="${cambiando ? 'Cambiar por' : 'Agregar'} ${texto(j.nombre)}">${enBiblioteca(j)}<i aria-hidden="true">${cambiando ? '⇄' : '+'}</i></button>`,
+          cambiando ? `Cambiar ${texto(datos.ejercicios[cambiando.ejercicioId].nombre)} por <button class="enlace" data-accion="cambiarFila" data-id="">Cancelar</button>` : 'Biblioteca',
+          '/dia',
+        )}
       </aside>
     </main>`;
 }
 
-// Lo que muestra cada casilla mientras está vacía.
-function heredado(series, campo) {
-  let arriba = campo === 'kg' ? 'Libre' : '';
-  return series.map((s) => {
-    const valor = arriba;
-    arriba = s[campo].trim() || arriba;
-    return valor;
-  });
-}
+const DESCANSOS = [30, 45, 60, 90, 120, 150, 180, 210, 240, 300, 360, 420, 480];
+
+// Lo que muestra una casilla mientras está vacía.
+const vacia = (f, n, campo) => heredado(f.series, n)[campo] || (campo === 'kg' ? 'Libre' : '');
 
 function tarjeta(f, i, total) {
-  const { nombre } = datos.ejercicios[f.ejercicioId];
+  const e = datos.ejercicios[f.ejercicioId];
+  const nombre = texto(e.nombre);
   const comun = `data-accion="campoFila" data-fila="${i}"`;
-  const columnas = [['kg', 'Kg'], ['reps', 'Reps'], ['esfuerzo', f.escala.toUpperCase()]].map(([c, t]) => [c, t, heredado(f.series, c)]);
+  const columnas = [['kg', 'Kg'], ['reps', e.medida === 'tiempo' ? 'Segundos' : 'Reps'], ['esfuerzo', f.escala.toUpperCase()]];
   return `
     <section class="tarjeta">
-      <header>${miniatura(nombre)}<h2>${texto(nombre)}</h2>
+      <header>
+        <span class="asa" draggable="true" title="Arrastra para cambiar el orden" aria-hidden="true">⠿</span>
+        ${miniatura(e)}<h2>${nombre}</h2>
+        <label>Descanso <select id="f${i}-descanso" ${comun} data-campo="descanso">${opcion('', 'No', f.descanso)}
+          ${[...new Set([...DESCANSOS, Number(f.descanso)])].filter(Boolean).sort((a, b) => a - b).map((s) => opcion(s, minutos(s), Number(f.descanso))).join('')}</select></label>
+        ${masOpciones(`f${i}-opciones`, `Opciones de ${e.nombre}`, `
+          <button data-accion="cambiarFila" data-id="${f.id}">Cambiar ejercicio</button>
+          <button data-accion="moverFila" data-fila="${i}" data-a="${i - 1}" ${i ? '' : 'disabled'}>Subir</button>
+          <button data-accion="moverFila" data-fila="${i}" data-a="${i + 1}" ${i < total - 1 ? '' : 'disabled'}>Bajar</button>
+          <button data-accion="quitarFila" data-fila="${i}">Quitar del día</button>`)}
+      </header>
+      <div class="detalles">
+        <textarea id="f${i}-nota" ${comun} data-campo="nota" rows="1" aria-label="Nota para el alumno" placeholder="Nota para el alumno">${texto(f.nota)}</textarea>
         <input id="f${i}-seccion" ${comun} data-campo="seccion" list="lista-secciones" aria-label="Sección" value="${texto(f.seccion)}">
-        <span class="mover"><button data-accion="subirFila" data-fila="${i}" aria-label="Subir ${texto(nombre)}" ${i ? '' : 'disabled'}>↑</button>
-          <button data-accion="quitarFila" data-fila="${i}" aria-label="Quitar ${texto(nombre)}">×</button></span></header>
-      <input class="nota" id="f${i}-nota" ${comun} data-campo="nota" aria-label="Nota para el alumno" placeholder="Nota para el alumno" value="${texto(f.nota)}">
+      </div>
       <table>
-        <thead><tr><th>Serie</th><th>Kg</th><th>Reps</th><th><select id="f${i}-escala" ${comun} data-campo="escala" aria-label="Intensidad">
-          ${[['rpe', 'RPE'], ['rir', 'RIR'], ['%', '%']].map(([v, t]) => `<option value="${v}" ${v === f.escala ? 'selected' : ''}>${t}</option>`).join('')}</select></th><th></th></tr></thead>
-        <tbody>${f.series.map((s, n) => `
-          <tr><th>${n + 1}</th>${columnas.map(([c, t, vacias]) => `
-            <td><input id="s${i}-${n}-${c}" data-accion="campoSerie" data-fila="${i}" data-serie="${n}" data-campo="${c}" autocomplete="off"
-              ${c === 'reps' ? '' : 'inputmode="decimal"'} aria-label="${t}, serie ${n + 1}" placeholder="${texto(vacias[n])}" value="${texto(s[c])}"></td>`).join('')}
-            <td class="mover"><button data-accion="quitarSerie" data-fila="${i}" data-serie="${n}" aria-label="Quitar serie ${n + 1}" ${f.series.length > 1 ? '' : 'disabled'}>×</button></td></tr>`).join('')}</tbody>
+        <thead><tr><th>Serie</th><th>Kg</th><th>${columnas[1][1]}</th><th><select id="f${i}-escala" ${comun} data-campo="escala" aria-label="Intensidad">
+          ${[['rpe', 'RPE'], ['rir', 'RIR'], ['%', '%']].map(([v, t]) => opcion(v, t, f.escala)).join('')}</select></th><th></th></tr></thead>
+        <tbody>${f.series.map((s, n) => {
+          const serie = `data-accion="campoSerie" data-fila="${i}" data-serie="${n}"`;
+          const normal = f.series.slice(0, n).filter((x) => x.tipo !== 'W').length + 1;
+          return `
+          <tr><th><select class="tipo" id="s${i}-${n}-tipo" ${serie} data-campo="tipo" data-tipo="${s.tipo}" aria-label="Tipo de la serie ${n + 1}">
+              ${Object.entries(TIPOS).map(([t, x]) => opcion(t, `${t || normal}  ${x}`, s.tipo)).join('')}</select></th>
+            ${columnas.map(([c, t]) => `
+            <td><input id="s${i}-${n}-${c}" ${serie} data-campo="${c}" autocomplete="off" ${c === 'reps' ? '' : 'inputmode="decimal"'} aria-label="${t}, serie ${n + 1}"
+              ${c === 'esfuerzo' && !llevaEsfuerzo(s.tipo) ? 'disabled' : `placeholder="${texto(vacia(f, n, c))}" value="${texto(s[c])}"`}></td>`).join('')}
+            <td><button data-accion="quitarSerie" data-fila="${i}" data-serie="${n}" aria-label="Quitar serie ${n + 1}" ${f.series.length > 1 ? '' : 'disabled'}>×</button></td></tr>`;
+        }).join('')}</tbody>
       </table>
       <button class="secundario" data-accion="agregarSerie" data-fila="${i}">Agregar serie</button>
     </section>`;
 }
 
-const buscarEjercicio = (nombre) =>
-  Object.entries(datos.ejercicios).find(([, e]) => e.nombre.toLowerCase() === nombre.toLowerCase())?.[0];
+// Cambia las series de una tarjeta sin que las demás pierdan lo que valían.
+function conservar(f, cambio) {
+  const valian = new Map(f.series.map((s, n) => [s, heredado(f.series, n)]));
+  cambio();
+  f.series.forEach((s, n) => {
+    const ahora = heredado(f.series, n);
+    const antes = valian.get(s);
+    if (!s.kg && ahora.kg !== antes.kg) s.kg = antes.kg || '0';
+    if (!s.reps && ahora.reps !== antes.reps) s.reps = antes.reps;
+    if (!s.esfuerzo && ahora.esfuerzo !== antes.esfuerzo) s.esfuerzo = antes.esfuerzo;
+  });
+}
 
 // Pasa una tarjeta a una indicación. Si algo no se entiende, lanza el mensaje que verá el entrenador.
 export function interpretar(f, anteriores) {
+  const e = datos.ejercicios[f.ejercicioId];
   let leidas;
   try {
-    leidas = leerSeries(f.series, f.escala);
+    // En un ejercicio por tiempo, «40» son 40 segundos.
+    leidas = leerSeries(e.medida === 'tiempo' ? f.series.map((s) => ({ ...s, reps: s.reps.replace(/\d\s*$/, '$& s') })) : f.series, f.escala);
   } catch (error) {
-    throw new Error(`${datos.ejercicios[f.ejercicioId].nombre}: ${error.message}`);
+    throw new Error(`${e.nombre}: ${error.message}`);
   }
   const p = {
-    id: f.id, seccion: f.seccion.trim() || 'Fuerza', ejercicioId: f.ejercicioId, ...leidas, nota: f.nota.trim(),
+    id: f.id, seccion: f.seccion.trim() || 'Fuerza', ejercicioId: f.ejercicioId, ...leidas, nota: f.nota.trim(), descanso: Number(f.descanso) || null,
     escala: f.escala === '%' ? 'rpe' : f.escala, principalId: null, tipo: f.escala === '%' ? 'descarga' : 'normal',
   };
   const principal = p.porcentaje && anteriores.findLast((x) => x.ejercicioId === p.ejercicioId && !x.porcentaje);
@@ -203,122 +149,117 @@ export function interpretar(f, anteriores) {
   return p;
 }
 
-function copiarSemana(alumnoId) {
-  const dias = semanas(alumnoId).at(-1);
-  return dias.map((d) => {
-    const ids = new Map(d.prescripciones.map((p) => [p.id, nuevoId()]));
-    const fecha = new Date(d.fecha);
-    fecha.setDate(fecha.getDate() + 7);
-    return acciones.guardarDia({
-      ...d, id: nuevoId(), semana: d.semana + 1, fecha: isoLocal(fecha),
-      prescripciones: d.prescripciones.map((p) => ({ ...p, id: ids.get(p.id), principalId: ids.get(p.principalId) ?? null })),
-    });
-  }).every(Boolean);
+// Agrega un ejercicio al día, o lo pone en la tarjeta que se está cambiando. Ahí las series y la nota se mantienen.
+function elegir(id) {
+  const { filas } = edicion;
+  let i = filas.findIndex((f) => f.id === edicion.cambiar);
+  if (i < 0) i = filas.push(filaVacia(id, filas.at(-1)?.seccion)) - 1;
+  else {
+    filas[i].ejercicioId = id;
+    edicion.cambiar = '';
+    filtro.grupo = '';
+  }
+  setTimeout(() => document.getElementById(`s${i}-0-reps`)?.focus());
 }
 
 // ---------- Biblioteca de ejercicios ----------
 
-const filtro = { grupo: '', busca: '' };
-const calza = (e) => (!filtro.grupo || e.grupo === filtro.grupo) && sinTildes(e.nombre).includes(sinTildes(filtro.busca.trim()));
-const enBiblioteca = (e) => `${miniatura(e.nombre)}<span><b>${texto(e.nombre)}</b>${texto(e.grupo)}</span>`;
-const catalogo = () => Object.entries(datos.ejercicios).sort(([, a], [, b]) => a.nombre.localeCompare(b.nombre));
-const grupos = () => [...new Set(Object.values(datos.ejercicios).map((e) => e.grupo))].sort((a, b) => a.localeCompare(b));
+const MEDIDAS = { '': 'Peso y reps', reps: 'Solo reps', tiempo: 'Tiempo' };
+const EQUIPOS = ['Barra', 'Mancuerna', 'Máquina', 'Polea', 'Smith', 'Disco', 'Kettlebell', 'Banda', 'Peso corporal', 'Otro'];
+const MUSCULOS = ['Pecho', 'Espalda', 'Hombro', 'Bíceps', 'Tríceps', 'Antebrazo', 'Core', 'Lumbar', 'Cuádriceps', 'Femoral', 'Glúteo', 'Aductor', 'Pantorrilla'];
 
-const biblioteca = (mostrar) => `
-  <section class="biblioteca">
-    <h2>Biblioteca</h2>
-    <select data-accion="filtrar" data-campo="grupo" aria-label="Grupo muscular"><option value="">Todos los músculos</option>
-      ${grupos().map((g) => `<option ${g === filtro.grupo ? 'selected' : ''}>${texto(g)}</option>`).join('')}</select>
-    <input type="search" id="busca" data-accion="filtrar" data-campo="busca" aria-label="Buscar ejercicio" placeholder="Buscar ejercicio" value="${texto(filtro.busca)}">
-    <ul>${catalogo().map(([id, e]) => `<li data-id="${id}" ${calza(e) ? '' : 'hidden'}>${mostrar(id, e)}</li>`).join('')}</ul>
-    <button class="enlace" data-accion="crearEjercicio">Crear ejercicio nuevo</button>
-  </section>`;
+const filtro = { equipo: '', grupo: '', busca: '' };
+const calza = (e) => (!filtro.equipo || e.equipo === filtro.equipo) && (!filtro.grupo || e.grupo === filtro.grupo)
+  && sinTildes(e.nombre).includes(sinTildes(filtro.busca.trim()));
+const enBiblioteca = (e) => `${miniatura(e)}<span><b>${texto(e.nombre)}</b>${texto([e.grupo, e.equipo].filter(Boolean).join(', '))}</span>`;
+const catalogo = () => Object.entries(datos.ejercicios).filter(([, e]) => !e.archivado).sort(([, a], [, b]) => a.nombre.localeCompare(b.nombre));
+const musculos = () => [...new Set([...MUSCULOS, ...catalogo().map(([, e]) => e.grupo)])].sort((a, b) => a.localeCompare(b));
+const buscarEjercicio = (nombre) => Object.entries(datos.ejercicios).find(([, e]) => e.nombre.toLowerCase() === nombre.toLowerCase())?.[0];
 
-export function vistaEjercicios(id) {
-  const e = datos.ejercicios[id];
-  const lista = biblioteca((x, j) => `<a href="#/ejercicios/${x}" ${x === id ? 'aria-current="page"' : ''}>${enBiblioteca(j)}</a>`);
-  if (!e) return `${barra('Ejercicios', 'ejercicios')}<main class="panel catalogo">${lista}${CREDITOS}</main>`;
-  const parecidos = catalogo().filter(([x, j]) => x !== id && (j.grupo === e.grupo || e.alternativas?.includes(x)));
+function biblioteca(mostrar, titulo = 'Biblioteca', origen = '') {
+  const lista = (campo, todos, valores) => `
+    <select id="filtro-${campo}" data-accion="filtrar" data-campo="${campo}" aria-label="${todos}">${opcion('', todos, filtro[campo])}${valores.map((v) => opcion(v, v, filtro[campo])).join('')}</select>`;
   return `
-    ${barra(e.nombre, 'ejercicios')}
+    <section class="biblioteca">
+      <header><h2 id="biblioteca" tabindex="-1">${titulo}</h2><a href="#/ejercicios/nuevo${origen}">+ Ejercicio personalizado</a></header>
+      <div class="filtros">${lista('equipo', 'Equipo', EQUIPOS)}${lista('grupo', 'Músculo', musculos())}</div>
+      <input type="search" id="busca" data-accion="filtrar" data-campo="busca" aria-label="Buscar ejercicio" placeholder="Buscar ejercicio" value="${texto(filtro.busca)}">
+      <ul>${catalogo().map(([id, e]) => `<li data-id="${id}" ${calza(e) ? '' : 'hidden'}>${mostrar(id, e)}</li>`).join('')}</ul>
+    </section>`;
+}
+
+// «origen» es «dia» cuando se crea un ejercicio desde el editor de un día, y al guardarlo se vuelve ahí.
+export function vistaEjercicios(id, origen) {
+  const nuevo = id === 'nuevo';
+  const e = nuevo ? { nombre: filtro.busca.trim(), grupo: filtro.grupo, equipo: filtro.equipo, medida: '', paso: 2.5 } : datos.ejercicios[id];
+  const lista = biblioteca((x, j) => `<a href="#/ejercicios/${x}" ${x === id ? 'aria-current="page"' : ''}>${enBiblioteca(j)}</a>`);
+  if (!e || e.archivado) return `${barra('Ejercicios', 'ejercicios')}<main class="panel catalogo">${lista}${CREDITOS}</main>`;
+  const actual = dibujo(e);
+  const parecidos = nuevo ? [] : catalogo().filter(([x, j]) => x !== id && (j.grupo === e.grupo || e.alternativas?.includes(x)));
+  const casillas = (campo, titulo, opciones) => `
+    <fieldset><legend>${titulo}</legend>${opciones.map(([v, t]) => `
+      <label><input type="checkbox" name="${campo}" value="${texto(v)}" ${e[campo]?.includes(v) ? 'checked' : ''}> ${texto(t)}</label>`).join('')}</fieldset>`;
+  return `
+    ${barra(nuevo ? 'Ejercicio personalizado' : e.nombre, 'ejercicios')}
     <main class="panel dos">
       <div class="columna">
         <section>
-          <form class="ficha" data-accion="guardarEjercicio" data-id="${id}">
-            ${miniatura(e.nombre)}
+          <form class="ficha" data-accion="guardarEjercicio" data-id="${id}" data-origen="${origen ?? ''}">
             <label>Nombre <input name="nombre" value="${texto(e.nombre)}" required></label>
-            <label>Grupo muscular <input name="grupo" list="lista-grupos" value="${texto(e.grupo)}" required></label>
-            <datalist id="lista-grupos">${grupos().map((g) => `<option value="${texto(g)}">`).join('')}</datalist>
+            <fieldset class="dibujos"><legend>Dibujo</legend><div>${[...new Set([actual, ...DIBUJADOS])].filter(Boolean).map((d) => `
+              <label><input type="radio" name="dibujo" value="${d}" aria-label="${d.replaceAll('-', ' ')}" ${d === actual ? 'checked' : ''}>${imagen(d)}</label>`).join('')}</div></fieldset>
+            <label>Tipo <select name="medida">${Object.entries(MEDIDAS).map(([v, t]) => opcion(v, t, e.medida ?? '')).join('')}</select></label>
+            <label>Equipo <select name="equipo" required>${opcion('', 'Elige uno', e.equipo)}${EQUIPOS.map((v) => opcion(v, v, e.equipo)).join('')}</select></label>
+            <label>Músculo principal <select name="grupo" required>${opcion('', 'Elige uno', e.grupo)}${musculos().map((v) => opcion(v, v, e.grupo)).join('')}</select></label>
+            ${casillas('otros', 'Otros músculos', musculos().map((m) => [m, m]))}
             <label>Los botones + y − cambian el peso de a (kg) <input name="paso" inputmode="decimal" value="${numero(e.paso)}" required></label>
-            ${parecidos.length ? `<fieldset><legend>El alumno puede cambiarlo por</legend>${parecidos.map(([x, j]) => `
-              <label><input type="checkbox" name="alternativas" value="${x}" ${e.alternativas?.includes(x) ? 'checked' : ''}> ${texto(j.nombre)}</label>`).join('')}</fieldset>` : ''}
+            ${parecidos.length ? casillas('alternativas', 'El alumno puede cambiarlo por', parecidos.map(([x, j]) => [x, j.nombre])) : ''}
             <button class="principal">Guardar ejercicio</button>
           </form>
+          ${nuevo ? '' : `<p><button class="enlace" data-accion="borrarEjercicio" data-id="${id}">Eliminar ejercicio</button></p>`}
         </section>
       </div>
-      <aside class="lado">${lista}</aside>
+      ${origen ? '' : `<aside class="lado">${lista}</aside>`}
     </main>`;
 }
 
 export const accionesProgramar = {
-  async invitar(_, f) {
-    try {
-      await rpc('invitar', { nombre: f.nombre.value, disciplina: f.disciplina.value });
-    } catch (error) {
-      return error.message;
-    }
-    await sincronizar();
-    return true;
-  },
-  async copiarEnlace({ enlace }) {
-    await navigator.clipboard.writeText(enlace);
-    return 'Enlace copiado.';
-  },
-  async recuperar({ alumno }) {
-    try {
-      recuperacion = { alumno, codigo: await rpc('recuperar', { alumnoId: alumno }) };
-    } catch (error) {
-      return error.message;
-    }
-    return true;
-  },
-  copiarSemana: ({ alumno }) => copiarSemana(alumno),
   campoDia({ campo }, entrada) { edicion[campo] = entrada.value; },
   campoFila({ fila: i, campo }, entrada) { edicion.filas[i][campo] = entrada.value; },
   campoSerie({ fila: i, serie, campo }, entrada) {
-    const { series } = edicion.filas[i];
-    series[serie][campo] = entrada.value;
-    heredado(series, campo).forEach((valor, n) => { document.getElementById(`s${i}-${n}-${campo}`).placeholder = valor; });
+    const f = edicion.filas[i];
+    if (campo === 'tipo') return conservar(f, () => { f.series[serie].tipo = entrada.value; });
+    f.series[serie][campo] = entrada.value;
+    f.series.forEach((_, n) => { document.getElementById(`s${i}-${n}-${campo}`).placeholder = vacia(f, n, campo); });
   },
-  agregarFila({ id }) {
-    edicion.filas.push(filaVacia(id, edicion.filas.at(-1)?.seccion));
-    setTimeout(() => document.getElementById(`s${edicion.filas.length - 1}-0-reps`)?.focus());
+  elegir({ id }) { elegir(id); },
+  cambiarFila({ id }) {
+    const f = edicion.filas.find((x) => x.id === id);
+    edicion.cambiar = id;
+    Object.assign(filtro, { equipo: '', grupo: f ? datos.ejercicios[f.ejercicioId].grupo : '', busca: '' });
+    setTimeout(() => document.getElementById('biblioteca').focus());
   },
-  quitarFila({ fila: i }) { edicion.filas.splice(i, 1); },
+  moverFila({ fila: i, a }) {
+    edicion.filas.splice(a, 0, ...edicion.filas.splice(i, 1));
+    setTimeout(() => document.getElementById(`f${a}-opciones`)?.focus());
+  },
+  quitarFila({ fila: i }) {
+    const { filas } = edicion;
+    const [quitada] = filas.splice(i, 1);
+    return { aviso: `Quitaste ${datos.ejercicios[quitada.ejercicioId].nombre}.`, deshacer: () => { filas.splice(i, 0, quitada); } };
+  },
   agregarSerie({ fila: i }) { edicion.filas[i].series.push(serieVacia()); },
-  quitarSerie({ fila: i, serie }) {
-    const { series } = edicion.filas[i];
-    const [quitada] = series.splice(serie, 1);
-    // La siguiente conserva lo que estaba heredando.
-    const siguiente = series[serie];
-    if (siguiente) for (const c of Object.keys(quitada)) siguiente[c] ||= quitada[c];
-  },
+  quitarSerie({ fila: i, serie }) { conservar(edicion.filas[i], () => edicion.filas[i].series.splice(serie, 1)); },
   filtrar({ campo }, entrada) {
     filtro[campo] = entrada.value;
     document.querySelectorAll('.biblioteca li').forEach((li) => { li.hidden = !calza(datos.ejercicios[li.dataset.id]); });
   },
-  crearEjercicio() {
-    const nombre = filtro.busca.trim();
-    if (!nombre) return 'Escribe el nombre en el buscador y vuelve a tocar «Crear ejercicio nuevo».';
-    if (buscarEjercicio(nombre)) return 'Ya existe un ejercicio con ese nombre.';
-    const id = nuevoId();
-    const guardado = acciones.guardarEjercicio({ id, nombre, grupo: filtro.grupo || 'Sin grupo', paso: 2.5, alternativas: [] });
-    filtro.busca = '';
-    if (location.hash.startsWith('#/ejercicios')) location.hash = `#/ejercicios/${id}`;
-    else accionesProgramar.agregarFila({ id });
-    return guardado;
+  descartar() {
+    const previa = edicion;
+    edicion = null;
+    location.hash = `#/ficha/${previa.alumnoId}`;
+    return { aviso: 'Descartaste los cambios.', deshacer: () => { edicion = previa; location.hash = `#/${previa.de}`; } };
   },
-  subirFila({ fila: i }) { edicion.filas.splice(i - 1, 0, ...edicion.filas.splice(i, 1)); },
   guardarDia() {
     const e = edicion;
     const prescripciones = [];
@@ -335,32 +276,41 @@ export const accionesProgramar = {
     const guardado = acciones.guardarDia({
       id: e.id, alumnoId: e.alumnoId, bloque: e.bloque.trim() || 'Bloque 1', semana, foco: e.foco.trim(), fecha: e.fecha, prescripciones,
     });
-    if (guardado) {
-      edicion = null;
-      location.hash = `#/ficha/${e.alumnoId}`;
-    }
-    return guardado;
-  },
-  borrarDia() {
-    if (!edicion.borrar) {
-      edicion.borrar = true;
-      return true;
-    }
-    const { id, alumnoId } = edicion;
+    if (!guardado) return false;
     edicion = null;
-    location.hash = `#/ficha/${alumnoId}`;
-    return acciones.borrarDia(id);
+    location.hash = `#/ficha/${e.alumnoId}`;
+    return { aviso: `Guardaste «${e.foco.trim()}».` };
   },
-  guardarEjercicio({ id }, f) {
+  guardarEjercicio({ id, origen }, f) {
+    const nombre = f.nombre.value.trim();
     const paso = leerNumero(f.paso.value);
     if (!paso) return 'Escribe de a cuántos kilos cambia el peso, por ejemplo 2,5.';
-    const repetido = buscarEjercicio(f.nombre.value.trim());
-    if (repetido && repetido !== id) return 'Ya existe un ejercicio con ese nombre.';
+    const repetido = buscarEjercicio(nombre);
+    // Crear uno que se había eliminado lo trae de vuelta, con su historial.
+    const vuelve = id === 'nuevo' && datos.ejercicios[repetido]?.archivado;
+    if (repetido && repetido !== id && !vuelve) return 'Ya existe un ejercicio con ese nombre.';
+    const este = id !== 'nuevo' ? id : vuelve ? repetido : nuevoId();
+    const marcados = new FormData(f);
+    const elegido = f.querySelector('[name=dibujo]:checked');
     const guardado = acciones.guardarEjercicio({
-      id, nombre: f.nombre.value.trim(), grupo: f.grupo.value.trim(), paso,
-      alternativas: new FormData(f).getAll('alternativas'),
+      id: este, nombre, grupo: f.grupo.value, paso, medida: f.medida.value, equipo: f.equipo.value, archivado: false,
+      otros: marcados.getAll('otros').filter((m) => m !== f.grupo.value), alternativas: marcados.getAll('alternativas'),
+      dibujo: elegido && !elegido.defaultChecked ? elegido.value : datos.ejercicios[este]?.dibujo ?? '',
     });
-    if (guardado) location.hash = '#/ejercicios';
-    return guardado;
+    if (!guardado) return false;
+    filtro.busca = '';
+    if (origen && edicion) elegir(este);
+    location.hash = origen && edicion ? `#/${edicion.de}` : '#/ejercicios';
+    return { aviso: `Guardaste ${nombre}.` };
+  },
+  borrarEjercicio({ id }) {
+    const e = { ...datos.ejercicios[id], id };
+    const hoy = new Date().setHours(0, 0, 0, 0);
+    const dias = datos.alumnos.flatMap((a) => datos.diasDe(a.id)).filter((d) => d.fecha >= hoy && d.prescripciones.some((p) => p.ejercicioId === id)).length;
+    location.hash = '#/ejercicios';
+    return acciones.guardarEjercicio({ ...e, archivado: true }) && {
+      aviso: `Eliminaste ${e.nombre} de la biblioteca.${dias ? ` Sigue en ${dias} ${dias === 1 ? 'día programado' : 'días programados'}.` : ''}`,
+      deshacer: () => acciones.guardarEjercicio(e),
+    };
   },
 };

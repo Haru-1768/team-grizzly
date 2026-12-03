@@ -3,9 +3,10 @@ import { accionesAlumno, vistaAlumno } from './alumno.js';
 import { accionesCuenta, vistaClave, vistaEntrar, vistaInvitacion } from './cuenta.js';
 import { accionesEntrenador, vistaEntrenador } from './entrenador.js';
 import { accionesExcel, vistaExcel } from './excel.js';
+import { accionesFichas, vistaAlumnos, vistaFicha } from './fichas.js';
 import { vistaHistorial } from './historial.js';
 import { accionesMarcas, vistaMarcas } from './marcas.js';
-import { accionesProgramar, vistaAlumnos, vistaEditar, vistaEjercicios, vistaFicha } from './programar.js';
+import { accionesProgramar, vistaEditar, vistaEjercicios } from './programar.js';
 import { accionesRespaldo } from './respaldo.js';
 import { texto } from './util.js';
 
@@ -39,7 +40,7 @@ const delEntrenador = {
   marcas: (id) => datos.alumno(id) && vistaMarcas(id),
   nuevo: (id) => datos.alumno(id) && vistaEditar('nuevo', id),
   editar: (id) => datos.dia(id) && vistaEditar('editar', id),
-  ejercicios: (id) => vistaEjercicios(id),
+  ejercicios: (id, origen) => vistaEjercicios(id, origen),
   excel: (id) => !datos.esDemo && datos.alumno(id) && vistaExcel(id),
   historial: (id, ejercicioId) => !datos.esDemo && datos.alumno(id) && vistaHistorial(id, ejercicioId),
 };
@@ -51,14 +52,17 @@ function vista(ruta, id, otro) {
   if (datos.esDemo) {
     const alumno = ruta === 'dia' ? datos.dia(id)?.alumnoId : ruta === 'alumno' && datos.alumno(id)?.id;
     if (alumno) return vistaAlumno(alumno, ruta === 'dia' ? id : undefined);
-    return delEntrenador[ruta]?.(id) || vistaDemo();
+    return delEntrenador[ruta]?.(id, otro) || vistaDemo();
   }
   if (!datos.yo) return vistaCargando();
   if (datos.yo.rol === 'entrenador') return delEntrenador[ruta]?.(id, otro) || vistaEntrenador();
   return vistaAlumno(datos.yo.id, ruta === 'dia' && datos.dia(id) ? id : undefined);
 }
 
+let escribiendo = false; // hay un formulario a medio llenar
+
 function dibujar() {
+  escribiendo = false;
   const [, ruta, id, otro] = location.hash.split('/');
   const foco = document.activeElement?.id;
   const deslizado = app.querySelector('.biblioteca ul')?.scrollTop;
@@ -68,12 +72,22 @@ function dibujar() {
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
 }
 
+const SIN_GUARDAR = 'No se pudo guardar en este dispositivo. Anota lo que hiciste antes de cerrar la página.';
 let temporizador;
-function avisar(mensaje) {
+function avisar(mensaje, deshacer) {
   aviso.textContent = mensaje;
   aviso.hidden = false;
   clearTimeout(temporizador);
-  temporizador = setTimeout(() => { aviso.hidden = true; }, 5000);
+  temporizador = setTimeout(() => { aviso.hidden = true; }, deshacer ? 12000 : 5000);
+  if (!deshacer) return;
+  const boton = document.createElement('button');
+  boton.textContent = 'Deshacer';
+  boton.addEventListener('click', () => {
+    aviso.hidden = true;
+    if (deshacer() === false) avisar(SIN_GUARDAR);
+    dibujar();
+  });
+  aviso.append(boton);
 }
 
 const manejadores = {
@@ -84,6 +98,7 @@ const manejadores = {
   },
   ...accionesAlumno,
   ...accionesEntrenador,
+  ...accionesFichas,
   ...accionesProgramar,
   ...accionesMarcas,
   ...accionesExcel,
@@ -91,7 +106,7 @@ const manejadores = {
   ...accionesRespaldo,
 };
 
-// Cada acción devuelve false si no se pudo guardar, o un texto para mostrar sin redibujar.
+// Cada acción devuelve false si no se pudo guardar, un texto para mostrar sin redibujar, o un aviso que se puede deshacer.
 async function ejecutar(elemento, redibujar) {
   let resultado = manejadores[elemento.dataset.accion](elemento.dataset, elemento);
   if (resultado instanceof Promise) {
@@ -99,8 +114,9 @@ async function ejecutar(elemento, redibujar) {
     boton.disabled = true;
     resultado = await resultado.finally(() => { boton.disabled = false; });
   }
-  if (resultado === false) avisar('No se pudo guardar en este dispositivo. Anota lo que hiciste antes de cerrar la página.');
+  if (resultado === false) avisar(SIN_GUARDAR);
   else if (typeof resultado === 'string') return avisar(resultado);
+  else if (resultado?.aviso) avisar(resultado.aviso, resultado.deshacer);
   if (redibujar) dibujar();
 }
 
@@ -119,18 +135,62 @@ app.addEventListener('submit', (e) => {
   ejecutar(e.target, true);
 });
 app.addEventListener('input', (e) => {
+  if (e.target.form) escribiendo = true;
   if (e.target.matches('[data-accion]:not(select)')) ejecutar(e.target, e.target.type === 'file');
 });
 app.addEventListener('change', (e) => {
   if (e.target.matches('select[data-accion]')) ejecutar(e.target, true);
 });
 
-addEventListener('hashchange', () => { dibujar(); scrollTo(0, 0); });
+// Las tarjetas del editor se arrastran para cambiar su orden.
+let arrastrada = null;
+app.addEventListener('dragstart', (e) => {
+  if (!e.target.matches?.('.asa')) return;
+  arrastrada = e.target.closest('.tarjeta');
+  arrastrada.classList.add('arrastrada');
+  e.dataTransfer.setDragImage(arrastrada, 20, 20);
+});
+app.addEventListener('dragover', (e) => {
+  if (!arrastrada) return;
+  e.preventDefault();
+  const otra = e.target.closest('.tarjeta');
+  if (!otra || otra === arrastrada) return;
+  const { top, height } = otra.getBoundingClientRect();
+  otra[e.clientY > top + height / 2 ? 'after' : 'before'](arrastrada);
+});
+app.addEventListener('dragend', () => {
+  if (!arrastrada) return;
+  const tarjetas = [...app.querySelectorAll('.tarjeta')];
+  manejadores.moverFila({ fila: arrastrada.querySelector('[data-fila]').dataset.fila, a: tarjetas.indexOf(arrastrada) });
+  arrastrada = null;
+  dibujar();
+});
+
+let hayNueva = false; // se publicó otra versión de la app
+
+addEventListener('hashchange', () => {
+  if (hayNueva) return location.reload();
+  dibujar();
+  scrollTo(0, 0);
+});
 alCambiar(() => {
   // No se redibuja mientras alguien escribe, para no borrarle el texto.
-  if (!document.activeElement?.matches('input, textarea, select')) dibujar();
+  if (!escribiendo && !arrastrada && !document.activeElement?.matches('input, textarea, select')) dibujar();
 });
 abrir();
 dibujar();
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// La versión nueva entra al cambiar de pantalla o al dejar la app, nunca en medio de una serie.
+if ('serviceWorker' in navigator) {
+  const trabajador = navigator.serviceWorker;
+  const habia = trabajador.controller;
+  trabajador.addEventListener('controllerchange', () => { hayNueva = Boolean(habia); });
+  trabajador.register('sw.js').then((registro) => {
+    const revisar = () => registro.update().catch(() => {});
+    setInterval(revisar, 3600000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) revisar();
+      else if (hayNueva && !escribiendo) location.reload();
+    });
+  }).catch(() => {});
+}

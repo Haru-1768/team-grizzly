@@ -39,12 +39,12 @@ igual('Una serie sin RIR anotado no se marca como más pesada', c.desvios(latera
 igual('Lee «12-15», «5» y «40 s»', ['12-15', '5', '40 s', '8/8/9'].map((t) => c.leerReps(t)), [
   { reps: [12, 15], unidad: 'reps' }, { reps: [5, 5], unidad: 'reps' }, { reps: [40, 40], unidad: 'seg' }, null]);
 
-const casillas = (filas) => filas.map(([kg, reps, esfuerzo]) => ({ kg, reps, esfuerzo }));
+const casillas = (filas) => filas.map(([kg, reps, esfuerzo, tipo = '']) => ({ kg, reps, esfuerzo, tipo }));
 const leer = (filas, escala = 'rpe') => { try { return c.leerSeries(casillas(filas), escala); } catch (error) { return error.message; } };
 igual('Una casilla vacía vale lo de arriba', leer([['', '5', '8'], ['', '', ''], ['', '', '']]),
-  { series: 3, reps: [5, 5], unidad: 'reps', esfuerzo: [8], porcentaje: null, detalle: null });
+  { series: 3, reps: [5, 5], unidad: 'reps', esfuerzo: [8], porcentaje: null, detalle: null, tipos: [] });
 igual('Cada serie puede llevar sus kilos, reps y RPE', leer([['100', '5', '7'], ['102,5', '3', '8']]),
-  { series: 2, reps: [3, 5], unidad: 'reps', esfuerzo: [7, 8], porcentaje: null, detalle: [{ reps: [5, 5], kg: 100 }, { reps: [3, 3], kg: 102.5 }] });
+  { series: 2, reps: [3, 5], unidad: 'reps', esfuerzo: [7, 8], porcentaje: null, detalle: [{ reps: [5, 5], kg: 100 }, { reps: [3, 3], kg: 102.5 }], tipos: [] });
 igual('Explica qué falta', [leer([['', '', '8']]), leer([['', '5', ''], ['', '', '8']]), leer([['', '5', '75'], ['', '', '80']], '%')],
   ['en la serie 1 faltan las reps.', 'falta el RPE de la primera serie.', 'escribe un porcentaje, el mismo para todas las series.']);
 const variada = leer([['100', '5', '6'], ['', '', '7'], ['0', '8-10', '']]);
@@ -54,14 +54,22 @@ igual('El peso que pone el entrenador manda sobre el sugerido',
 igual('Compara cada serie con sus propias reps y kilos',
   [[1, 95, 5], [3, 60, 8]].map(([numero, kg, reps]) => c.desvios(variada, { numero, kg, reps, esfuerzo: 7, escala: 'rpe' })), [['menos peso', 'más pesada'], []]);
 
+const conTipos = leer([['60', '5', '', 'W'], ['', '3', '', 'W'], ['100', '5', '8'], ['', '', ''], ['', '10', '', 'F']]);
+igual('El calentamiento no cuenta para las reps, los kilos ni el RPE del resto', conTipos, {
+  series: 5, reps: [5, 10], unidad: 'reps', esfuerzo: [8], porcentaje: null,
+  detalle: [[5, 60], [3, 60], [5, 100], [5, 100], [10, 100]].map(([r, kg]) => ({ reps: [r, r], kg })), tipos: ['W', 'W', '', '', 'F'] });
+igual('Una serie al fallo pide RPE 10, y una de calentamiento no pide nada', [1, 3, 5].map((n) => c.esfuerzoObjetivo({ ...conTipos, escala: 'rpe' }, n)), [null, 8, 10]);
+igual('Las series con tipo también se vuelven a editar igual', c.leerSeries(c.escribirSeries({ ...conTipos, escala: 'rpe' }), 'rpe'), conTipos);
+igual('Una serie normal no hereda nada del calentamiento', c.heredado(casillas([['60', '5', '8', 'W'], ['', '', '']]), 1), { kg: '', reps: '', esfuerzo: '', tipo: '' });
+
 // ---------- Excel ----------
 
 const ida = (filas) => c.juntarSeries(c.escribirSeries({ ...filas, escala: 'rpe' }));
 igual('En Excel, cada ejercicio ocupa una fila', [ida(variada), ida(leer([['', '5', '6'], ['', '', '7'], ['', '', '7,5']]))], [
-  { series: 3, reps: '5/5/8-10', kg: '100/100/0', esfuerzo: '6-7-7' }, { series: 3, reps: '5', kg: '', esfuerzo: '6-7-7,5' }]);
+  { series: 3, tipos: '', reps: '5/5/8-10', kg: '100/100/0', esfuerzo: '6-7-7' }, { series: 3, tipos: '', reps: '5', kg: '', esfuerzo: '6-7-7,5' }]);
 const vuelta = (filas) => c.leerSeries(c.separarSeries(Object.fromEntries(Object.entries(ida(filas)).map(([k, v]) => [k, String(v)]))), 'rpe');
-igual('Lo que sale a Excel vuelve igual', vuelta(variada), variada);
-const separar = (valores) => { try { return c.separarSeries({ series: '3', reps: '5', kg: '', esfuerzo: '8', ...valores }).length; } catch (error) { return error.message; } };
+igual('Lo que sale a Excel vuelve igual', [vuelta(variada), vuelta(conTipos)], [variada, conTipos]);
+const separar = (valores) => { try { return c.separarSeries({ series: '3', tipos: '', reps: '5', kg: '', esfuerzo: '8', ...valores }).length; } catch (error) { return error.message; } };
 igual('Avisa si Excel cambió un valor a fecha o si sobran valores', [separar({}), separar({ reps: '46366' }), separar({ esfuerzo: '6-7-8-9' })],
   [3, 'Excel convirtió un valor en fecha. Ponle formato de texto a esa celda y escríbelo de nuevo.', 'hay más valores que series.']);
 
@@ -149,10 +157,22 @@ async function permisos() {
 
   const conDetalle = { id: id('78'), alumnoId: A, bloque: 'Bloque A', semana: 2, foco: 'Detalle', fecha: new Date().toISOString().slice(0, 10), prescripciones: [{
     id: id('79'), seccion: 'Fuerza', tipo: 'normal', ejercicioId: id('01'), series: 2, reps: [3, 5], unidad: 'reps', escala: 'rpe', esfuerzo: [8],
-    porcentaje: null, principalId: null, detalle: [{ reps: [5, 5], kg: 100 }, { reps: [3, 3], kg: null }], nota: '' }] };
+    porcentaje: null, principalId: null, detalle: [{ reps: [5, 5], kg: 100 }, { reps: [3, 3], kg: null }], nota: '', descanso: 180, tipos: ['W', 'F'] }] };
   await comoPersona(db, COACH, 'select guardar_dia($1::jsonb)', [JSON.stringify(conDetalle)]);
   igual('Los kilos y reps de cada serie llegan al alumno', (await leer(A)).dias.find((d) => d.id === id('78')).prescripciones[0].detalle.map((s) => [s.kg, s.reps[0]]), [[100, 5], [null, 3]]);
-  await db.exec(`delete from dias where id = '${id('78')}'`);
+  await como(A, `select guardar_serie('${JSON.stringify({ diaId: id('78'), prescripcionId: id('79'), numero: 1, ejercicioId: id('01'), kg: 60, reps: 5, esfuerzo: null })}')`);
+  const conW = await leer(A);
+  igual('Llegan el descanso y el tipo de cada serie, y el calentamiento queda aparte', [
+    conW.dias.find((d) => d.id === id('78')).prescripciones.map((p) => [p.descanso, p.tipos]), conW.series[`${id('78')}|${id('79')}|1`].tipo,
+  ], [[[180, ['W', 'F']]], 'calentamiento']);
+  await db.exec(`delete from sesiones where dia_id = '${id('78')}'; delete from dias where id = '${id('78')}'`);
+
+  const deBiblioteca = { id: id('02'), nombre: 'Bici', grupo: 'Cuádriceps', paso: 1, medida: 'tiempo', equipo: 'Máquina', otros: ['Femoral'], dibujo: 'squat', archivado: true, alternativas: [id('01')] };
+  await comoPersona(db, COACH, 'select guardar_ejercicio($1::jsonb)', [JSON.stringify(deBiblioteca)]);
+  const { id: _, ...esperado } = deBiblioteca;
+  const ordenar = (e) => Object.entries(e).sort();
+  igual('Un ejercicio vuelve como se guardó, aunque esté eliminado de la biblioteca', ordenar((await leer(COACH)).ejercicios[id('02')]), ordenar(esperado));
+  await db.exec(`delete from ejercicio_alternativas where ejercicio_id = '${id('02')}'; delete from ejercicios where id = '${id('02')}'`);
 
   const marca = (n) => `select guardar_marca('${JSON.stringify({ id: id(n), alumnoId: A, ejercicioId: id('01'), kg: 182.5, fecha: '2026-06-14', detalle: 'Test' })}')`;
   await como(COACH, marca('81'));
@@ -204,6 +224,13 @@ async function permisos() {
   await restaurar(db, COACH, copia);
   igual('Recupera lo borrado por error', await contar(db), completo);
   igual('Un alumno no puede cargar un respaldo', await restaurar(db, B, { ...copia, ejercicios: [{ id: id('66'), nombre: 'Colado', grupo: 'X', paso_kg: 1 }] }).catch(() => 'rechazado'), 'rechazado');
+
+  const antigua = structuredClone(copia);
+  for (const e of antigua.ejercicios) for (const campo of ['medida', 'equipo', 'otros', 'dibujo', 'archivado']) delete e[campo];
+  for (const p of antigua.prescripciones) { delete p.descanso; delete p.tipos; }
+  await db.exec('delete from series; delete from sesiones; delete from bloques;');
+  await restaurar(db, COACH, antigua);
+  igual('También recupera un respaldo de antes de que existieran los tipos de serie', [await contar(db), (await leer(COACH)).dias.flatMap((d) => d.prescripciones.map((p) => p.tipos.length))], [completo, [0]]);
 
   // Se pierde el proyecto completo: base vacía y cada persona crea otra cuenta, con otro identificador.
   const nueva = await crearBase();

@@ -10,7 +10,7 @@ export function vistaMarcas(alumnoId) {
   const alumno = datos.alumno(alumnoId);
   const marcas = datos.marcas(alumnoId);
   const hoy = isoLocal(new Date());
-  const catalogo = Object.entries(datos.ejercicios).sort(([, a], [, b]) => a.nombre.localeCompare(b.nombre));
+  const catalogo = Object.entries(datos.ejercicios).filter(([, e]) => !e.archivado).sort(([, a], [, b]) => a.nombre.localeCompare(b.nombre));
   return `
     ${barra(`${alumno.nombre}: 1RM probados`, 'alumnos')}
     <main class="panel dos">
@@ -36,11 +36,11 @@ export function vistaMarcas(alumnoId) {
 }
 
 function movimiento(alumnoId, ejercicioId, marcas) {
-  const { nombre } = datos.ejercicios[ejercicioId];
+  const e = datos.ejercicios[ejercicioId];
   const estimado = datos.maximoPrevio({ alumnoId, fecha: new Date().setHours(24) }, ejercicioId);
   return `
     <section class="tarjeta">
-      <header>${miniatura(nombre)}<div><h2>${texto(nombre)}</h2>
+      <header>${miniatura(e)}<div><h2>${texto(e.nombre)}</h2>
         <p>${estimado ? `Estimado con sus últimas series: ${Math.round(estimado)} kg` : 'Sin series recientes para estimar su máximo.'}</p></div></header>
       <table class="marcas">
         <thead><tr><th>Probado</th><th>Fecha</th><th>Dónde fue</th><th></th></tr></thead>

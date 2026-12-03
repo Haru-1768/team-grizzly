@@ -45,7 +45,13 @@ create table ejercicios (
   id uuid primary key default gen_random_uuid(),
   nombre text not null unique,
   grupo text not null,
-  paso_kg numeric(4, 2) not null default 2.5 check (paso_kg > 0)
+  paso_kg numeric(4, 2) not null default 2.5 check (paso_kg > 0),
+  -- Lo que sigue puede venir vacío, para poder recuperar respaldos antiguos.
+  medida text default '' check (medida in ('', 'reps', 'tiempo')), -- vacío = peso y reps
+  equipo text default '',
+  otros text[] default '{}', -- otros músculos que trabaja
+  dibujo text default '', -- vacío = el que calce con el nombre
+  archivado boolean default false -- eliminado de la biblioteca, pero sigue en el historial
 );
 
 create table ejercicio_alias (
@@ -103,6 +109,9 @@ create table prescripciones (
   principal_id uuid references prescripciones (id),
   detalle jsonb, -- vacío si todas las series son iguales; si no, reps y kg de cada una
   nota text not null default '',
+  descanso int check (descanso between 1 and 1800), -- segundos entre series
+  tipos text[] default '{}' check (tipos <@ array['', 'W', 'F', 'D']), -- por serie: normal, calentamiento, al fallo o descendente
+  check (cardinality(tipos) in (0, series)),
   check (reps_max >= reps_min),
   check (cardinality(esfuerzo) in (0, 1, series))
 );

@@ -32,8 +32,20 @@ export function mejorMaximo(series) {
   return valores.length ? Math.max(...valores) : null;
 }
 
+// Cada serie puede ser normal (''), de calentamiento (W), al fallo (F) o descendente (D).
+export const tipoSerie = (prescripcion, numero) => prescripcion.tipos?.[numero - 1] || '';
+
+// Los números de las series que cuentan: todas menos el calentamiento.
+export function deTrabajo(prescripcion) {
+  const todas = Array.from({ length: prescripcion.series }, (_, i) => i + 1);
+  return todas.filter((n) => tipoSerie(prescripcion, n) !== 'W');
+}
+
 // El esfuerzo puede ser uno para todas las series ([8]) o uno por serie ([6, 7, 7.5]).
 export function esfuerzoObjetivo(prescripcion, numero) {
+  const tipo = tipoSerie(prescripcion, numero);
+  if (tipo === 'W') return null;
+  if (tipo === 'F') return prescripcion.escala === 'rir' ? 0 : 10;
   const e = prescripcion.esfuerzo;
   if (!e.length) return null;
   return e.length === 1 ? e[0] : e[numero - 1];
@@ -48,6 +60,12 @@ export const pedido = (prescripcion, numero) => ({ reps: prescripcion.reps, kg: 
  * maximoPrevio: máximo estimado de la última sesión de ese ejercicio.
  */
 export function sugerirCarga({ prescripcion, numero, paso, principalHoy, maximoPrevio, anteriores, hechasHoy }) {
+  const { reps, kg } = pedido(prescripcion, numero);
+  if (kg) return { kg, motivo: 'Lo puso tu entrenador.' };
+  if (['W', 'D'].includes(tipoSerie(prescripcion, numero))) {
+    const igual = anteriores.find((s) => s.numero === numero);
+    return { kg: igual ? igual.kg : null, motivo: igual ? 'El mismo peso de la última vez.' : '' };
+  }
   if (prescripcion.porcentaje) {
     const deHoy = principalHoy && maximoEstimado(principalHoy.kg, principalHoy.reps, principalHoy.esfuerzo);
     const base = deHoy || maximoPrevio;
@@ -63,8 +81,6 @@ export function sugerirCarga({ prescripcion, numero, paso, principalHoy, maximoP
     };
   }
 
-  const { reps, kg } = pedido(prescripcion, numero);
-  if (kg) return { kg, motivo: 'Lo puso tu entrenador.' };
   const objetivo = esfuerzoObjetivo(prescripcion, numero);
   if (prescripcion.escala === 'rpe' && objetivo && maximoPrevio) {
     const f = fraccionDelMaximo(reps[0], objetivo);
@@ -80,16 +96,19 @@ export function sugerirCarga({ prescripcion, numero, paso, principalHoy, maximoP
 // Doble progresión: se sube la carga cuando todas las series llegan al tope del rango
 // sin gastar más reservas de las indicadas.
 export function dobleProgresion(prescripcion, series) {
-  const tope = prescripcion.reps[1];
-  if (prescripcion.escala !== 'rir' || prescripcion.detalle || tope === prescripcion.reps[0]) return null;
+  const cuentan = deTrabajo(prescripcion);
+  const [minimo, tope] = prescripcion.reps;
+  const parejas = cuentan.every((n) => `${pedido(prescripcion, n).reps}` === `${prescripcion.reps}`);
+  if (prescripcion.escala !== 'rir' || !parejas || tope === minimo) return null;
   const enTope = series.filter(
-    (s) => s.reps >= tope && s.esfuerzo >= esfuerzoObjetivo(prescripcion, s.numero),
+    (s) => cuentan.includes(s.numero) && s.reps >= tope && s.esfuerzo >= esfuerzoObjetivo(prescripcion, s.numero),
   ).length;
-  return { enTope, total: prescripcion.series, tope, subir: enTope === prescripcion.series };
+  return { enTope, total: cuentan.length, tope, subir: enTope === cuentan.length };
 }
 
 // Qué tiene de distinto una serie respecto de lo programado. Lista vacía = salió según el plan.
 export function desvios(prescripcion, serie) {
+  if (tipoSerie(prescripcion, serie.numero) === 'W') return [];
   const avisos = [];
   const objetivo = esfuerzoObjetivo(prescripcion, serie.numero);
   const { reps, kg } = pedido(prescripcion, serie.numero);
@@ -121,70 +140,97 @@ export function leerReps(texto) {
   return reps[0] > 0 && reps[1] >= reps[0] ? { reps, unidad: m[3] ? 'seg' : 'reps' } : null;
 }
 
-const iguales = (lista) => new Set(lista.map((x) => JSON.stringify(x))).size === 1;
+const iguales = (lista) => new Set(lista.map((x) => JSON.stringify(x))).size <= 1;
 
-// Pasa las series escritas por el entrenador a lo que se guarda. Una casilla vacía vale lo mismo que
-// la de arriba. Si algo no se entiende, lanza el mensaje que verá el entrenador.
+// El calentamiento no lleva RPE, y una serie al fallo tampoco: ya dice cuánto hay que esforzarse.
+export const llevaEsfuerzo = (tipo) => tipo !== 'W' && tipo !== 'F';
+
+// Una casilla vacía vale lo mismo que la de arriba. El calentamiento va aparte: no le pasa sus kilos al resto.
+function completar(filas) {
+  const ultimas = { true: { kg: '', reps: '' }, false: { kg: '', reps: '' } };
+  let ultimo = '';
+  return filas.map(({ tipo = '', kg = '', reps = '', esfuerzo = '' }) => {
+    const arriba = ultimas[tipo === 'W'];
+    const llena = { kg: kg.trim() || arriba.kg, reps: reps.trim() || arriba.reps };
+    ultimas[tipo === 'W'] = llena;
+    if (llevaEsfuerzo(tipo)) ultimo = esfuerzo.trim() || ultimo;
+    return { ...llena, esfuerzo: llevaEsfuerzo(tipo) ? ultimo : '', tipo };
+  });
+}
+
+// Lo que vale una fila si se deja vacía.
+export const heredado = (filas, i) => completar([...filas.slice(0, i), { tipo: filas[i].tipo }])[i];
+
+// Pasa las series escritas por el entrenador a lo que se guarda. Si algo no se entiende, lanza el mensaje
+// que verá el entrenador.
 export function leerSeries(filas, escala) {
-  let arriba = { kg: '', reps: '', esfuerzo: '' };
-  const series = filas.map((fila, i) => {
+  const series = completar(filas).map((fila, i) => {
     const falla = (m) => { throw new Error(`en la serie ${i + 1} ${m}`); };
-    arriba = Object.fromEntries(Object.entries(arriba).map(([c, v]) => [c, fila[c].trim() || v]));
-    const leidas = leerReps(arriba.reps);
-    const kg = arriba.kg ? leerNumero(arriba.kg) : 0;
-    const esfuerzo = arriba.esfuerzo ? leerNumero(arriba.esfuerzo.replace('%', '')) : null;
-    if (!leidas) falla(arriba.reps ? 'no entendí las reps. Escribe por ejemplo 5, 12-15 o 40 s.' : 'faltan las reps.');
+    const leidas = leerReps(fila.reps);
+    const kg = fila.kg ? leerNumero(fila.kg) : 0;
+    const esfuerzo = fila.esfuerzo ? leerNumero(fila.esfuerzo.replace('%', '')) : null;
+    if (!leidas) falla(fila.reps ? 'no entendí las reps. Escribe por ejemplo 5, 12-15 o 40 s.' : 'faltan las reps.');
     if (kg === null) falla('no entendí los kilos.');
-    if (arriba.esfuerzo && (esfuerzo === null || esfuerzo > (escala === '%' ? 110 : 10))) falla(`no entendí el ${escala.toUpperCase()}.`);
-    return { ...leidas, kg: kg || null, esfuerzo };
+    if (fila.esfuerzo && (esfuerzo === null || esfuerzo > (escala === '%' ? 110 : 10))) falla(`no entendí el ${escala.toUpperCase()}.`);
+    return { ...leidas, kg: kg || null, esfuerzo, tipo: fila.tipo };
   });
   const de = (campo) => series.map((s) => s[campo]);
   if (!iguales(de('unidad'))) throw new Error('usa reps o segundos, pero no los dos.');
-  const esfuerzos = de('esfuerzo');
-  if (esfuerzos[0] === null && !iguales(esfuerzos)) throw new Error(`falta el ${escala.toUpperCase()} de la primera serie.`);
-  if (escala === '%' && !(esfuerzos[0] && iguales(esfuerzos))) throw new Error('escribe un porcentaje, el mismo para todas las series.');
+  const pedidos = series.filter((s) => llevaEsfuerzo(s.tipo)).map((s) => s.esfuerzo);
+  const primero = pedidos[0] ?? null;
+  if (primero === null && !iguales(pedidos)) throw new Error(`falta el ${escala.toUpperCase()} de la primera serie.`);
+  if (escala === '%' && !(primero && iguales(pedidos))) throw new Error('escribe un porcentaje, el mismo para todas las series.');
+  const cuentan = series.some((s) => s.tipo !== 'W') ? series.filter((s) => s.tipo !== 'W') : series;
   return {
     series: series.length,
-    reps: [Math.min(...series.map((s) => s.reps[0])), Math.max(...series.map((s) => s.reps[1]))],
+    reps: [Math.min(...cuentan.map((s) => s.reps[0])), Math.max(...cuentan.map((s) => s.reps[1]))],
     unidad: series[0].unidad,
-    esfuerzo: escala === '%' || esfuerzos[0] === null ? [] : iguales(esfuerzos) ? [esfuerzos[0]] : esfuerzos,
-    porcentaje: escala === '%' ? esfuerzos[0] : null,
+    esfuerzo: escala === '%' || primero === null ? [] : iguales(pedidos) ? [primero] : de('esfuerzo'),
+    porcentaje: escala === '%' ? primero : null,
     detalle: iguales(de('reps')) && !de('kg').some(Boolean) ? null : series.map(({ reps, kg }) => ({ reps, kg })),
+    tipos: de('tipo').some(Boolean) ? de('tipo') : [],
   };
 }
 
-// En Excel cada ejercicio ocupa una fila: reps «5» o «5/3/3», kilos «100/102,5» y RPE «6-7-7,5».
+// En Excel cada ejercicio ocupa una fila: reps «5» o «5/3/3», kilos «100/102,5», RPE «6-7-7,5» y tipos «W/1/F».
 export function juntarSeries(filas) {
-  const juntar = (campo, union) => {
-    let arriba = '';
-    const valores = filas.map((f) => { arriba = f[campo] || arriba; return arriba; });
-    return iguales(valores) ? valores[0] : valores.map((v) => v || '0').join(union);
+  const llenas = completar(filas);
+  const juntar = (campo, union, cuentan = llenas) =>
+    (iguales(cuentan.map((f) => f[campo])) ? cuentan[0]?.[campo] ?? '' : llenas.map((f) => f[campo] || '0').join(union));
+  return {
+    series: filas.length, tipos: llenas.some((f) => f.tipo) ? llenas.map((f) => f.tipo || '1').join('/') : '',
+    reps: juntar('reps', '/'), kg: juntar('kg', '/'), esfuerzo: juntar('esfuerzo', '-', llenas.filter((f) => llevaEsfuerzo(f.tipo))),
   };
-  return { series: filas.length, reps: juntar('reps', '/'), kg: juntar('kg', '/'), esfuerzo: juntar('esfuerzo', '-') };
 }
 
-export function separarSeries({ series, reps, kg, esfuerzo }) {
+export function separarSeries({ series, tipos, reps, kg, esfuerzo }) {
   const total = leerNumero(series);
   if (!Number.isInteger(total) || total < 1 || total > 20) throw new Error('escribe cuántas series son, de 1 a 20.');
   if ([reps, kg, esfuerzo].some((v) => leerNumero(v) > 40000)) throw new Error('Excel convirtió un valor en fecha. Ponle formato de texto a esa celda y escríbelo de nuevo.');
-  const partes = { kg: kg.split('/'), reps: reps.split('/'), esfuerzo: esfuerzo.split(/[-/]/) };
+  const partes = { kg: kg.split('/'), reps: reps.split('/'), esfuerzo: esfuerzo.split(/[-/]/), tipo: tipos.toUpperCase().split('/') };
   if (Object.values(partes).some((p) => p.length > total)) throw new Error('hay más valores que series.');
-  return Array.from({ length: total }, (_, i) => Object.fromEntries(Object.entries(partes).map(([c, v]) => [c, v[i]?.trim() ?? ''])));
+  if (partes.tipo.some((t) => !['', '1', 'W', 'F', 'D'].includes(t.trim()))) throw new Error('en los tipos usa W, 1, F o D, por ejemplo W/1/1/F.');
+  // Un solo valor es para todas las series.
+  return Array.from({ length: total }, (_, i) => Object.fromEntries(Object.entries(partes).map(([c, v]) => {
+    const valor = (v.length === 1 ? v[0] : v[i] ?? '').trim();
+    return [c, c === 'tipo' && valor === '1' ? '' : valor];
+  })));
 }
 
 // Lo contrario de leerSeries: las casillas con que se edita algo ya guardado. Lo que se repite queda vacío.
 export function escribirSeries(p) {
-  let arriba = {};
+  const llenas = [];
   return Array.from({ length: p.series }, (_, i) => {
+    const tipo = tipoSerie(p, i + 1);
+    const arriba = heredado([...llenas, { tipo }], i);
     const { reps, kg } = pedido(p, i + 1);
-    const esfuerzo = p.porcentaje ?? esfuerzoObjetivo(p, i + 1);
+    const esfuerzo = llevaEsfuerzo(tipo) ? p.porcentaje ?? esfuerzoObjetivo(p, i + 1) : null;
     const fila = {
       kg: kg ? numero(kg) : arriba.kg ? '0' : '',
       reps: `${reps[0] === reps[1] ? reps[0] : reps.join('-')}${p.unidad === 'seg' ? ' s' : ''}`,
       esfuerzo: esfuerzo === null ? '' : numero(esfuerzo),
     };
-    const distinto = Object.fromEntries(Object.entries(fila).map(([c, v]) => [c, v === arriba[c] ? '' : v]));
-    arriba = fila;
-    return distinto;
+    llenas.push({ ...fila, tipo });
+    return { ...Object.fromEntries(Object.entries(fila).map(([c, v]) => [c, v === arriba[c] ? '' : v])), tipo };
   });
 }

@@ -57,7 +57,8 @@ language sql stable set search_path = '' as $$
       from public.invitaciones i where i.vence_en > now() and i.rol = 'alumno'),
     'ejercicios', (
       select coalesce(jsonb_object_agg(e.id, jsonb_build_object(
-        'nombre', e.nombre, 'grupo', e.grupo, 'paso', e.paso_kg,
+        'nombre', e.nombre, 'grupo', e.grupo, 'paso', e.paso_kg, 'medida', e.medida, 'equipo', e.equipo,
+        'otros', coalesce(to_jsonb(e.otros), '[]'), 'dibujo', e.dibujo, 'archivado', coalesce(e.archivado, false),
         'alternativas', (select coalesce(jsonb_agg(a.alternativa_id), '[]') from public.ejercicio_alternativas a where a.ejercicio_id = e.id)
       )), '{}')
       from public.ejercicios e),
@@ -68,7 +69,8 @@ language sql stable set search_path = '' as $$
           select coalesce(jsonb_agg(jsonb_build_object(
             'id', x.id, 'seccion', x.seccion, 'tipo', x.tipo, 'ejercicioId', x.ejercicio_id, 'series', x.series,
             'reps', jsonb_build_array(x.reps_min, x.reps_max), 'unidad', x.unidad, 'escala', x.escala,
-            'esfuerzo', to_jsonb(x.esfuerzo), 'porcentaje', x.porcentaje, 'principalId', x.principal_id, 'detalle', x.detalle, 'nota', x.nota
+            'esfuerzo', to_jsonb(x.esfuerzo), 'porcentaje', x.porcentaje, 'principalId', x.principal_id, 'detalle', x.detalle, 'nota', x.nota,
+            'descanso', x.descanso, 'tipos', coalesce(to_jsonb(x.tipos), '[]')
           ) order by x.orden), '[]')
           from public.prescripciones x where x.dia_id = d.id)
       )), '[]')
@@ -84,7 +86,8 @@ language sql stable set search_path = '' as $$
     'series', (
       select coalesce(jsonb_object_agg(s.dia_id || '|' || y.prescripcion_id || '|' || y.numero, jsonb_build_object(
         'diaId', s.dia_id, 'prescripcionId', y.prescripcion_id, 'numero', y.numero, 'ejercicioId', y.ejercicio_id,
-        'kg', y.kg, 'reps', y.reps, 'esfuerzo', y.esfuerzo, 'escala', x.escala, 'tipo', x.tipo)), '{}')
+        'kg', y.kg, 'reps', y.reps, 'esfuerzo', y.esfuerzo, 'escala', x.escala,
+        'tipo', case when x.tipos[y.numero] = 'W' then 'calentamiento' else x.tipo end)), '{}')
       from public.series y
       join public.sesiones s on s.id = y.sesion_id
       join public.prescripciones x on x.id = y.prescripcion_id
@@ -139,9 +142,12 @@ create function guardar_ejercicio(p jsonb) returns void
 language plpgsql set search_path = '' as $$
 declare e uuid := (p ->> 'id')::uuid;
 begin
-  insert into public.ejercicios (id, nombre, grupo, paso_kg)
-  values (e, p ->> 'nombre', p ->> 'grupo', (p ->> 'paso')::numeric)
-  on conflict (id) do update set nombre = excluded.nombre, grupo = excluded.grupo, paso_kg = excluded.paso_kg;
+  insert into public.ejercicios (id, nombre, grupo, paso_kg, medida, equipo, otros, dibujo, archivado)
+  values (e, p ->> 'nombre', p ->> 'grupo', (p ->> 'paso')::numeric, p ->> 'medida', p ->> 'equipo',
+    array(select jsonb_array_elements_text(p -> 'otros')), p ->> 'dibujo', (p ->> 'archivado')::boolean)
+  on conflict (id) do update set
+    nombre = excluded.nombre, grupo = excluded.grupo, paso_kg = excluded.paso_kg, medida = excluded.medida,
+    equipo = excluded.equipo, otros = excluded.otros, dibujo = excluded.dibujo, archivado = excluded.archivado;
   delete from public.ejercicio_alternativas where ejercicio_id = e;
   insert into public.ejercicio_alternativas
   select e, a::uuid from jsonb_array_elements_text(p -> 'alternativas') a;
@@ -174,16 +180,18 @@ begin
   for f in select * from jsonb_array_elements(p -> 'prescripciones') loop
     n := n + 1;
     insert into public.prescripciones (id, dia_id, orden, seccion, tipo, ejercicio_id, series, reps_min, reps_max,
-      unidad, escala, esfuerzo, porcentaje, principal_id, detalle, nota)
+      unidad, escala, esfuerzo, porcentaje, principal_id, detalle, nota, descanso, tipos)
     values ((f ->> 'id')::uuid, d, n, f ->> 'seccion', f ->> 'tipo', (f ->> 'ejercicioId')::uuid, (f ->> 'series')::int,
       (f -> 'reps' ->> 0)::int, (f -> 'reps' ->> 1)::int, f ->> 'unidad', f ->> 'escala',
       array(select jsonb_array_elements_text(f -> 'esfuerzo'))::numeric[], (f ->> 'porcentaje')::numeric,
-      (f ->> 'principalId')::uuid, nullif(f -> 'detalle', 'null'), f ->> 'nota')
+      (f ->> 'principalId')::uuid, nullif(f -> 'detalle', 'null'), f ->> 'nota',
+      (f ->> 'descanso')::int, array(select jsonb_array_elements_text(f -> 'tipos')))
     on conflict (id) do update set
       orden = excluded.orden, seccion = excluded.seccion, tipo = excluded.tipo, ejercicio_id = excluded.ejercicio_id,
       series = excluded.series, reps_min = excluded.reps_min, reps_max = excluded.reps_max, unidad = excluded.unidad,
       escala = excluded.escala, esfuerzo = excluded.esfuerzo, porcentaje = excluded.porcentaje,
-      principal_id = excluded.principal_id, detalle = excluded.detalle, nota = excluded.nota;
+      principal_id = excluded.principal_id, detalle = excluded.detalle, nota = excluded.nota,
+      descanso = excluded.descanso, tipos = excluded.tipos;
   end loop;
 
   delete from public.prescripciones
@@ -261,6 +269,78 @@ insert into ejercicios (nombre, grupo, paso_kg) values
   ('Hiperextensiones con peso', 'Lumbar', 2.5),
   ('Rueda abdominal', 'Core', 2.5),
   ('Plancha abdominal', 'Core', 2.5);
+
+update ejercicios set
+  medida = case when nombre ~* 'plancha' then 'tiempo' when nombre ~* 'rueda' then 'reps' else '' end,
+  equipo = case
+    when nombre ~* 'smith' then 'Smith'
+    when nombre ~* 'mancuerna|martillo|apertura|b.lgara' then 'Mancuerna'
+    when nombre ~* 'polea|jal.n|face pull|unilateral' then 'Polea'
+    when nombre ~* 'm.quina|prensa|jaca|femoral|extensiones de|posterior' then 'Máquina'
+    when nombre ~* 'plancha|fondos' then 'Peso corporal'
+    when nombre ~* 'hiperextensiones' then 'Disco'
+    when nombre ~* 'rueda' then 'Otro'
+    else 'Barra' end;
+
+-- Otros ejercicios comunes de gimnasio.
+insert into ejercicios (nombre, grupo, equipo, paso_kg, otros, medida) values
+  ('Press declinado con barra', 'Pecho', 'Barra', 2.5, '{Tríceps}', ''),
+  ('Press declinado con mancuernas', 'Pecho', 'Mancuerna', 2, '{Tríceps}', ''),
+  ('Press de pecho en máquina', 'Pecho', 'Máquina', 5, '{Tríceps,Hombro}', ''),
+  ('Contractora', 'Pecho', 'Máquina', 5, '{}', ''),
+  ('Cruce de poleas', 'Pecho', 'Polea', 2.5, '{}', ''),
+  ('Aperturas inclinadas', 'Pecho', 'Mancuerna', 2, '{Hombro}', ''),
+  ('Flexiones', 'Pecho', 'Peso corporal', 2.5, '{Tríceps,Hombro}', 'reps'),
+  ('Dominadas', 'Espalda', 'Peso corporal', 2.5, '{Bíceps}', 'reps'),
+  ('Dominadas agarre supino', 'Espalda', 'Peso corporal', 2.5, '{Bíceps}', 'reps'),
+  ('Remo con barra', 'Espalda', 'Barra', 2.5, '{Bíceps}', ''),
+  ('Remo en barra T', 'Espalda', 'Barra', 2.5, '{Bíceps}', ''),
+  ('Remo con mancuerna a una mano', 'Espalda', 'Mancuerna', 2, '{Bíceps}', ''),
+  ('Remo sentado en polea', 'Espalda', 'Polea', 5, '{Bíceps}', ''),
+  ('Jalón al pecho agarre supino', 'Espalda', 'Polea', 5, '{Bíceps}', ''),
+  ('Pullover en polea', 'Espalda', 'Polea', 2.5, '{}', ''),
+  ('Pullover con mancuerna', 'Espalda', 'Mancuerna', 2, '{Pecho}', ''),
+  ('Encogimientos con barra', 'Espalda', 'Barra', 2.5, '{Antebrazo}', ''),
+  ('Encogimientos con mancuernas', 'Espalda', 'Mancuerna', 2, '{Antebrazo}', ''),
+  ('DL barra hexagonal', 'Espalda', 'Barra', 2.5, '{Glúteo,Cuádriceps}', ''),
+  ('RDL con barra', 'Femoral', 'Barra', 2.5, '{Glúteo,Lumbar}', ''),
+  ('RDL con mancuernas', 'Femoral', 'Mancuerna', 2, '{Glúteo,Lumbar}', ''),
+  ('RDL a una pierna', 'Femoral', 'Mancuerna', 2, '{Glúteo}', ''),
+  ('Buenos días con barra', 'Femoral', 'Barra', 2.5, '{Lumbar,Glúteo}', ''),
+  ('Glute ham raise', 'Femoral', 'Peso corporal', 2.5, '{Glúteo}', 'reps'),
+  ('Elevaciones frontales con mancuernas', 'Hombro', 'Mancuerna', 1, '{}', ''),
+  ('Elevaciones frontales en polea', 'Hombro', 'Polea', 2.5, '{}', ''),
+  ('Press de hombros en Smith', 'Hombro', 'Smith', 2.5, '{Tríceps}', ''),
+  ('Remo al mentón con barra', 'Hombro', 'Barra', 2.5, '{Espalda}', ''),
+  ('Posterior en polea', 'Hombro', 'Polea', 2.5, '{Espalda}', ''),
+  ('Pájaros con mancuernas', 'Hombro', 'Mancuerna', 1, '{Espalda}', ''),
+  ('Curl con barra', 'Bíceps', 'Barra', 2.5, '{Antebrazo}', ''),
+  ('Curl con barra Z', 'Bíceps', 'Barra', 2.5, '{Antebrazo}', ''),
+  ('Curl inclinado con mancuernas', 'Bíceps', 'Mancuerna', 1, '{}', ''),
+  ('Curl concentrado', 'Bíceps', 'Mancuerna', 1, '{}', ''),
+  ('Curl de bíceps en polea', 'Bíceps', 'Polea', 2.5, '{}', ''),
+  ('Curl invertido con barra', 'Antebrazo', 'Barra', 2.5, '{Bíceps}', ''),
+  ('Curl de muñeca con barra', 'Antebrazo', 'Barra', 2.5, '{}', ''),
+  ('Tríceps en polea con barra', 'Tríceps', 'Polea', 2.5, '{}', ''),
+  ('Tríceps en polea con cuerda', 'Tríceps', 'Polea', 2.5, '{}', ''),
+  ('Tríceps sobre la cabeza con mancuerna', 'Tríceps', 'Mancuerna', 1, '{}', ''),
+  ('Patada de tríceps', 'Tríceps', 'Mancuerna', 1, '{}', ''),
+  ('Fondos en banco', 'Tríceps', 'Peso corporal', 2.5, '{Pecho}', 'reps'),
+  ('Crunch en polea', 'Core', 'Polea', 2.5, '{}', ''),
+  ('Crunch en máquina', 'Core', 'Máquina', 5, '{}', ''),
+  ('Elevaciones de piernas colgado', 'Core', 'Peso corporal', 2.5, '{}', 'reps'),
+  ('Sentadilla frontal', 'Cuádriceps', 'Barra', 2.5, '{Glúteo}', ''),
+  ('Sentadilla goblet', 'Cuádriceps', 'Mancuerna', 2, '{Glúteo}', ''),
+  ('Zancadas con mancuernas', 'Cuádriceps', 'Mancuerna', 2, '{Glúteo}', ''),
+  ('Step up con mancuernas', 'Cuádriceps', 'Mancuerna', 2, '{Glúteo}', ''),
+  ('Extensión de cuádriceps a una pierna', 'Cuádriceps', 'Máquina', 2.5, '{}', ''),
+  ('Puente de glúteo', 'Glúteo', 'Peso corporal', 2.5, '{Femoral}', 'reps'),
+  ('Patada de glúteo en polea', 'Glúteo', 'Polea', 2.5, '{}', ''),
+  ('Abducción en polea', 'Glúteo', 'Polea', 2.5, '{}', ''),
+  ('Swing con kettlebell', 'Glúteo', 'Kettlebell', 4, '{Femoral,Lumbar}', ''),
+  ('Pantorrilla de pie', 'Pantorrilla', 'Máquina', 5, '{}', ''),
+  ('Pantorrilla sentado', 'Pantorrilla', 'Máquina', 5, '{}', '')
+on conflict (nombre) do nothing;
 
 insert into ejercicio_alternativas
 select a.id, b.id from ejercicios a, ejercicios b

@@ -27,7 +27,7 @@ function movimientos(alumnoId, filas) {
   if (!grupos.size) return '<p>Todavía no registra ninguna serie.</p>';
   const nombre = (id) => datos.ejercicios[id].nombre;
   return `<section><ul class="filas">${[...grupos].sort(([a], [b]) => nombre(a).localeCompare(nombre(b))).map(([id, veces]) => `
-    <li><a href="#/historial/${alumnoId}/${id}">${miniatura(nombre(id))}<b>${texto(nombre(id))}</b><span>${texto(datos.ejercicios[id].grupo)}</span>
+    <li><a href="#/historial/${alumnoId}/${id}">${miniatura(datos.ejercicios[id])}<b>${texto(nombre(id))}</b><span>${texto(datos.ejercicios[id].grupo)}</span>
       <span>${veces.length} ${veces.length === 1 ? 'vez' : 'veces'}</span>
       <span>${fechaCompleta(veces[0].fecha)}: ${veces[0].hechas.map((s) => conEsfuerzo(s, veces[0].plan.unidad)).join(' / ')}</span></a></li>`).join('')}</ul></section>`;
 }

@@ -1,8 +1,9 @@
 // «Mi entrenamiento de hoy»: la pantalla del celular.
 import { acciones, claveSerie, datos } from './almacen.js';
-import { esfuerzoObjetivo, leerNumero, numero, pedido, sugerirCarga } from './calculo.js';
+import { esfuerzoObjetivo, leerNumero, numero, pedido, sugerirCarga, tipoSerie } from './calculo.js';
+import { descansar } from './descanso.js';
 import { CREDITOS, miniatura } from './figuras.js';
-import { conEsfuerzo, estadoNube, fechaCorta, fechaLarga, indicacion, rango, resultado, texto } from './util.js';
+import { conEsfuerzo, estadoNube, fechaCorta, fechaLarga, indicacion, minutos, nombreSerie, rango, resultado, texto } from './util.js';
 
 // Qué está abierto en pantalla. Lo registrado vive en el almacén, no aquí.
 const abierto = { ejercicio: {}, serie: null, terminando: false };
@@ -75,7 +76,7 @@ function ejercicio(dia, p, estaAbierto) {
   return `
     <article class="ejercicio ${estaAbierto ? 'abierto' : ''} ${pendientes.length ? '' : 'listo'}">
       <button class="titulo" id="ej-${p.id}" data-accion="abrir" data-dia="${dia.id}" data-presc="${p.id}" aria-expanded="${estaAbierto}">
-        ${miniatura(ej.nombre)}
+        ${miniatura(ej)}
         <span><b>${texto(ej.nombre)}</b>${detalle ? ` <i>${detalle}</i>` : ''}<br>${indicacion(p)}</span>
         <span class="cuenta">${pendientes.length ? `${hechas.length}/${p.series}` : 'Listo'}</span>
       </button>
@@ -87,11 +88,12 @@ function cuerpo(dia, p, ejercicioId, ej, hechas, pendientes) {
   const anterior = datos.ultimaVez(dia, ejercicioId, p.tipo);
   const editando = abierto.serie?.startsWith(`${dia.id}|${p.id}|`) ? Number(abierto.serie.split('|')[2]) : null;
   const activa = editando ?? pendientes[0];
-  const opciones = datos.ejercicios[p.ejercicioId].alternativas;
+  const opciones = datos.ejercicios[p.ejercicioId].alternativas?.filter((o) => !datos.ejercicios[o].archivado);
 
   return `
     <div class="cuerpo">
       ${p.nota ? `<p class="nota">${texto(p.nota)}</p>` : ''}
+      ${p.descanso ? `<p class="anterior">Descansa ${minutos(p.descanso)} entre series.</p>` : ''}
       <p class="anterior">${anterior
         ? `Última vez (${fechaCorta(anterior.fecha)}): ${anterior.series.map((s) => `<b>${conEsfuerzo(s, p.unidad)}</b>`).join(' / ')}`
         : 'Primera vez que registras este ejercicio.'}</p>
@@ -101,10 +103,10 @@ function cuerpo(dia, p, ejercicioId, ej, hechas, pendientes) {
           if (n === activa) return `<li class="activa">${formulario(dia, p, n, ejercicioId, ej, hechas, anterior, s)}</li>`;
           if (s) return `
             <li><button class="hecha" data-accion="editar" data-clave="${claveSerie(dia.id, p.id, n)}">
-              <span>Serie ${n}</span> <b>${resultado(s, p.unidad)}</b>
+              <span>${nombreSerie(p, n)}</span> <b>${resultado(s, p.unidad)}</b>
               <span>${s.esfuerzo === null ? '' : `${s.escala.toUpperCase()} ${numero(s.esfuerzo)}`}</span> <u>Corregir</u>
             </button></li>`;
-          return `<li class="espera">Serie ${n}</li>`;
+          return `<li class="espera">${nombreSerie(p, n)}</li>`;
         }).join('')}
       </ol>
       ${opciones?.length && pendientes.length ? `
@@ -118,16 +120,19 @@ function cuerpo(dia, p, ejercicioId, ej, hechas, pendientes) {
 
 function formulario(dia, p, n, ejercicioId, ej, hechas, anterior, guardada) {
   const clave = claveSerie(dia.id, p.id, n);
+  const tipo = tipoSerie(p, n);
+  const calienta = tipo === 'W';
+  if (calienta) anterior = datos.ultimaVez(dia, ejercicioId, 'calentamiento');
   const sugerencia = sugerirCarga({
     prescripcion: p, numero: n, paso: ej.paso,
-    principalHoy: p.principalId && datos.series(dia.id, p.principalId).at(-1),
+    principalHoy: p.principalId && datos.series(dia.id, p.principalId).findLast((s) => s.tipo !== 'calentamiento'),
     maximoPrevio: datos.maximoPrevio(dia, ejercicioId),
     anteriores: anterior?.series || [],
-    hechasHoy: hechas.filter((s) => s.ejercicioId === ejercicioId && s.numero < n),
+    hechasHoy: hechas.filter((s) => s.ejercicioId === ejercicioId && s.numero < n && s.tipo !== 'calentamiento'),
   });
   const { reps: pedidas } = pedido(p, n);
   const borrador = datos.borrador(clave);
-  const kg = borrador.kg ?? guardada?.kg ?? sugerencia.kg ?? '';
+  const kg = borrador.kg ?? guardada?.kg ?? sugerencia.kg ?? (ej.medida ? 0 : '');
   const previa = anterior?.series.find((s) => s.numero === n);
   const reps = borrador.reps ?? guardada?.reps ?? (pedidas[0] === pedidas[1] ? pedidas[0] : previa?.reps ?? pedidas[0]);
   const objetivo = esfuerzoObjetivo(p, n);
@@ -144,16 +149,17 @@ function formulario(dia, p, n, ejercicioId, ej, hechas, anterior, guardada) {
     </div>`;
 
   return `
-    <h3 id="serie-activa" tabindex="-1">Serie ${n}: ${rango(pedidas)} ${p.unidad === 'seg' ? 'segundos' : pedidas[1] === 1 ? 'rep' : 'reps'}${objetivo !== null ? ` a ${escala} ${numero(objetivo)}` : ''}</h3>
+    <h3 id="serie-activa" tabindex="-1">${nombreSerie(p, n)}: ${rango(pedidas)} ${p.unidad === 'seg' ? 'segundos' : pedidas[1] === 1 ? 'rep' : 'reps'}${objetivo !== null && tipo !== 'F' ? ` a ${escala} ${numero(objetivo)}` : ''}</h3>
     ${campo('kg', kg, 'kg', ej.paso)}
     ${campo('reps', reps, p.unidad === 'seg' ? 'segundos' : 'reps', p.unidad === 'seg' ? 5 : 1)}
     ${sugerencia.motivo && sugerencia.kg !== 0 && !guardada ? `<p class="motivo">${sugerencia.kg ? `Sugerido: ${numero(sugerencia.kg)} kg. ` : ''}${sugerencia.motivo}</p>` : ''}
+    ${calienta ? `<button class="principal" data-accion="guardar" ${comun}>Guardar</button>` : `
     <fieldset class="niveles ${p.escala}">
       <legend>${p.escala === 'rpe' ? '¿Qué RPE fue?' : p.unidad === 'seg' ? '¿Cuánto te quedaba? 0 es nada.' : '¿Cuántas reps te quedaban?'} Al tocar se guarda.</legend>
       ${niveles.map((v) => `
         <button data-accion="guardar" ${comun} data-esfuerzo="${v}" ${v === objetivo ? 'class="objetivo"' : ''}
           aria-label="Guardar con ${escala} ${numero(v)}${v === objetivo ? ', el objetivo' : ''}">${numero(v)}${p.escala === 'rir' && v === 4 ? '+' : ''}</button>`).join('')}
-    </fieldset>
+    </fieldset>`}
     ${guardada ? `<p class="edicion"><button class="enlace" data-accion="dejar" ${comun}>Dejar como estaba</button>
       <button class="enlace" data-accion="borrar" ${comun}>Borrar serie</button></p>` : ''}`;
 }
@@ -181,7 +187,7 @@ function resumen(dia, sesion, hechas, total) {
         ${dia.prescripciones.map((p) => {
           const series = datos.series(dia.id, p.id);
           const ej = datos.ejercicios[series[0]?.ejercicioId || p.ejercicioId];
-          return `<li>${miniatura(ej.nombre)}<span>${texto(ej.nombre)} <b>${series.map((s) => resultado(s, p.unidad)).join(' / ') || 'Sin registrar'}</b></span></li>`;
+          return `<li>${miniatura(ej)}<span>${texto(ej.nombre)} <b>${series.map((s) => resultado(s, p.unidad)).join(' / ') || 'Sin registrar'}</b></span></li>`;
         }).join('')}
       </ul>
       ${sesion.nota ? `<p class="nota">${texto(sesion.nota)}</p>` : ''}
@@ -214,11 +220,12 @@ export const accionesAlumno = {
     const [diaId, prescripcionId, n] = clave.split('|');
     const p = datos.dia(diaId).prescripciones.find((x) => x.id === prescripcionId);
     const ok = acciones.guardarSerie({
-      diaId, prescripcionId, numero: Number(n), kg, reps, esfuerzo: Number(esfuerzo),
-      escala: p.escala, tipo: p.tipo,
+      diaId, prescripcionId, numero: Number(n), kg, reps, esfuerzo: esfuerzo ? Number(esfuerzo) : null,
+      escala: p.escala, tipo: tipoSerie(p, Number(n)) === 'W' ? 'calentamiento' : p.tipo,
       // Al corregir una serie se mantiene el ejercicio con que se hizo.
       ejercicioId: datos.series(diaId, p.id).find((s) => s.numero === Number(n))?.ejercicioId ?? datos.ejercicioEnUso(diaId, p),
     });
+    if (p.descanso && !abierto.serie) descansar(p.descanso);
     abierto.serie = null;
     abierto.terminando = false;
     // Al completar un ejercicio se abre solo el siguiente pendiente.

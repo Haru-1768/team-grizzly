@@ -1,5 +1,5 @@
 import { datos } from './almacen.js';
-import { esfuerzoObjetivo, numero, pedido } from './calculo.js';
+import { deTrabajo, esfuerzoObjetivo, numero, pedido, tipoSerie } from './calculo.js';
 
 // Todo texto escrito por una persona pasa por aquí antes de mostrarse.
 export const texto = (t) =>
@@ -13,16 +13,37 @@ export const fechaCompleta = (f) => `${corto.format(f)} ${f.getFullYear()}`;
 
 export const rango = ([min, max]) => (min === max ? `${min}` : `${min} a ${max}`);
 
+export const TIPOS = { W: 'Calentamiento', '': 'Normal', F: 'Al fallo', D: 'Descendente' };
+
+// El calentamiento no gasta número: W, 1, 2, F.
+export const marcaSerie = (p, n) => tipoSerie(p, n) || deTrabajo(p).indexOf(n) + 1;
+export function nombreSerie(p, n) {
+  const tipo = tipoSerie(p, n);
+  return tipo === 'W' ? TIPOS.W : `Serie ${deTrabajo(p).indexOf(n) + 1}${tipo ? `, ${TIPOS[tipo].toLowerCase()}` : ''}`;
+}
+
+// 90 segundos son «1:30»
+export const minutos = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
 const unir = (lista) => (lista.length > 1 ? `${lista.slice(0, -1).join(', ')} y ${lista.at(-1)}` : lista[0]);
 const conUnidad = (p, reps) => `${rango(reps)}${p.unidad === 'seg' ? ' s' : ''}`;
 
 // «3 × 5, RPE 6, 7 y 7,5», «3 × 12 a 15, RIR 2», «3 × 3 al 75 %», «100 kg × 5 y 90 kg × 8, RPE 8»
 export function indicacion(p) {
-  const reps = p.detalle
-    ? unir(p.detalle.map((s) => `${s.kg ? `${numero(s.kg)} kg × ` : ''}${conUnidad(p, s.reps)}`))
-    : `${p.series} × ${conUnidad(p, p.reps)}`;
-  if (p.porcentaje) return `${reps} al ${numero(p.porcentaje)} %`;
-  return p.esfuerzo.length ? `${reps}, ${p.escala.toUpperCase()} ${unir(p.esfuerzo.map(numero))}` : reps;
+  const cuentan = deTrabajo(p);
+  const series = cuentan.map((n) => pedido(p, n));
+  const reps = !series.length ? '' : series.some((s) => s.kg || `${s.reps}` !== `${series[0].reps}`)
+    ? unir(series.map((s) => `${s.kg ? `${numero(s.kg)} kg × ` : ''}${conUnidad(p, s.reps)}`))
+    : `${series.length} × ${conUnidad(p, series[0].reps)}`;
+  const esfuerzo = p.esfuerzo.filter((e) => e !== null);
+  const con = (tipo) => cuentan.filter((n) => tipoSerie(p, n) === tipo).length;
+  return [
+    p.porcentaje ? `${reps} al ${numero(p.porcentaje)} %` : reps,
+    !p.porcentaje && esfuerzo.length && `${p.escala.toUpperCase()} ${unir(esfuerzo.map(numero))}`,
+    con('F') && `${con('F')} al fallo`,
+    con('D') && `${con('D')} ${con('D') === 1 ? 'descendente' : 'descendentes'}`,
+    cuentan.length < p.series && `${cuentan.length ? 'más ' : ''}${p.series - cuentan.length} de calentamiento`,
+  ].filter(Boolean).join(', ');
 }
 
 // Lo pedido en una sola serie: «5 reps, RPE 7» o «100 kg × 5 reps»
@@ -30,7 +51,7 @@ export function indicacionSerie(p, n) {
   const { reps, kg } = pedido(p, n);
   const esfuerzo = esfuerzoObjetivo(p, n);
   return `${kg ? `${numero(kg)} kg × ` : ''}${rango(reps)} ${p.unidad === 'seg' ? 's' : reps[1] === 1 ? 'rep' : 'reps'}${
-    p.porcentaje ? ` al ${numero(p.porcentaje)} %` : esfuerzo === null ? '' : `, ${p.escala.toUpperCase()} ${numero(esfuerzo)}`}`;
+    tipoSerie(p, n) === 'F' ? ', al fallo' : esfuerzo === null ? '' : p.porcentaje ? ` al ${numero(p.porcentaje)} %` : `, ${p.escala.toUpperCase()} ${numero(esfuerzo)}`}`;
 }
 
 export function resultado(s, unidad) {
@@ -61,18 +82,23 @@ export function estadoNube() {
 }
 
 const icono = (trazo) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${trazo}"/></svg>`;
-const menu = [
+const paginas = [
   ['entrenador', 'Sesiones', 'M6 4h12v17H6zM9 4V2.5h6V4M9 13l2 2 4-4'],
   ['alumnos', 'Alumnos', 'M12.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5c2 .8 3 2.6 3 5.5'],
   ['ejercicios', 'Ejercicios', 'M7 6v12M3.5 9v6M17 6v12M20.5 9v6M7 12h10'],
 ];
 const salida = icono('M14 4h6v16h-6M4 12h11M11 8l4 4-4 4');
 
+// El botón ⋮ con lo que se puede hacer.
+export const masOpciones = (id, etiqueta, botones) => `
+  <button class="mas" id="${id}" popovertarget="${id}-menu" aria-label="${texto(etiqueta)}">⋮</button>
+  <div class="mas-menu" id="${id}-menu" popover>${botones}</div>`;
+
 // Menú y encabezado de las pantallas del entrenador. En «botones» va lo que se puede hacer en esa pantalla.
 export const barra = (titulo, activo, botones = '') => `
   <nav class="menu">
     <img src="img/icono-192.png" alt="" width="44" height="44">
-    ${menu.map(([ruta, t, trazo]) => `<a href="#/${ruta}" ${ruta === activo ? 'aria-current="page"' : ''}>${icono(trazo)}${t}</a>`).join('')}
+    ${paginas.map(([ruta, t, trazo]) => `<a href="#/${ruta}" ${ruta === activo ? 'aria-current="page"' : ''}>${icono(trazo)}${t}</a>`).join('')}
     ${datos.esDemo ? `<a href="#/">${salida}Volver</a>` : `<button data-accion="salir">${salida}Salir</button>`}
   </nav>
   <header class="barra">

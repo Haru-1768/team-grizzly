@@ -10,18 +10,18 @@ function fecha(dias) {
 
 // paso = cuánto sube o baja el peso con los botones − y +
 const ejercicios = {
-  lowbar: { nombre: 'Sentadilla low bar', grupo: 'Cuádriceps', paso: 2.5 },
-  banca: { nombre: 'Press banca competencia', grupo: 'Pecho', paso: 2.5 },
-  extension: { nombre: 'Extensiones de cuádriceps', grupo: 'Cuádriceps', paso: 5 },
-  plancha: { nombre: 'Plancha abdominal', grupo: 'Core', paso: 2.5 },
-  inclinado: { nombre: 'Press inclinado con mancuernas', grupo: 'Pecho', paso: 2 },
-  jalon: { nombre: 'Jalón al pecho', grupo: 'Espalda', paso: 5 },
+  lowbar: { nombre: 'Sentadilla low bar', grupo: 'Cuádriceps', paso: 2.5, equipo: 'Barra' },
+  banca: { nombre: 'Press banca competencia', grupo: 'Pecho', paso: 2.5, equipo: 'Barra' },
+  extension: { nombre: 'Extensiones de cuádriceps', grupo: 'Cuádriceps', paso: 5, equipo: 'Máquina' },
+  plancha: { nombre: 'Plancha abdominal', grupo: 'Core', paso: 2.5, equipo: 'Peso corporal', medida: 'tiempo' },
+  inclinado: { nombre: 'Press inclinado con mancuernas', grupo: 'Pecho', paso: 2, equipo: 'Mancuerna' },
+  jalon: { nombre: 'Jalón al pecho', grupo: 'Espalda', paso: 5, equipo: 'Polea' },
   lateral: {
-    nombre: 'Elevaciones laterales con mancuernas', grupo: 'Hombro lateral', paso: 1,
+    nombre: 'Elevaciones laterales con mancuernas', grupo: 'Hombro lateral', paso: 1, equipo: 'Mancuerna',
     alternativas: ['lateralPolea', 'lateralMaquina'],
   },
-  lateralPolea: { nombre: 'Elevaciones laterales en polea', grupo: 'Hombro lateral', paso: 2.5 },
-  lateralMaquina: { nombre: 'Elevaciones laterales en máquina', grupo: 'Hombro lateral', paso: 5 },
+  lateralPolea: { nombre: 'Elevaciones laterales en polea', grupo: 'Hombro lateral', paso: 2.5, equipo: 'Polea' },
+  lateralMaquina: { nombre: 'Elevaciones laterales en máquina', grupo: 'Hombro lateral', paso: 5, equipo: 'Máquina' },
 };
 
 const alumnos = [

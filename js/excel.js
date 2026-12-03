@@ -10,7 +10,8 @@ import { deFechaExcel, escribirXlsx, leerXlsx } from './xlsx.js';
 const HOJA = 'Programación';
 const COLUMNAS = [
   ['Fecha', 12, 'fecha'], ['Día', 24, 'texto'], ['Bloque', 14, 'texto'], ['Semana', 9], ['Sección', 15, 'texto'], ['Ejercicio', 34, 'texto'],
-  ['Series', 8], ['Reps', 10, 'texto'], ['Kg', 12, 'texto'], ['Escala', 8, 'texto'], ['Intensidad', 12, 'texto'], ['Nota', 70, 'texto'],
+  ['Series', 8], ['Tipos', 10, 'texto'], ['Reps', 10, 'texto'], ['Kg', 12, 'texto'], ['Escala', 8, 'texto'], ['Intensidad', 12, 'texto'],
+  ['Descanso (s)', 13], ['Nota', 70, 'texto'],
 ];
 const mediodia = (iso) => new Date(`${iso}T12:00:00`);
 
@@ -20,12 +21,13 @@ let revision = null; // lo que trae el archivo subido, hasta que se guarda
 
 const filasDe = (dia) => dia.prescripciones.map((p) => {
   const f = aFila(p);
-  const { series, reps, kg, esfuerzo } = juntarSeries(f.series);
-  return [dia.fecha, dia.foco, dia.bloque, dia.semana, f.seccion, datos.ejercicios[f.ejercicioId].nombre, series, reps, kg, f.escala.toUpperCase(), esfuerzo, f.nota];
+  const { series, tipos, reps, kg, esfuerzo } = juntarSeries(f.series);
+  return [dia.fecha, dia.foco, dia.bloque, dia.semana, f.seccion, datos.ejercicios[f.ejercicioId].nombre,
+    series, tipos, reps, kg, f.escala.toUpperCase(), esfuerzo, p.descanso, f.nota];
 });
 
 function libro(alumnoId, historial) {
-  const nombres = Object.values(datos.ejercicios).map((e) => [e.nombre, e.grupo]).sort(([a], [b]) => a.localeCompare(b));
+  const nombres = Object.values(datos.ejercicios).filter((e) => !e.archivado).map((e) => [e.nombre, e.grupo]).sort(([a], [b]) => a.localeCompare(b));
   const hechas = historial.flatMap((f) => {
     const comun = [mediodia(f.fecha), f.bloque, f.semana, datos.ejercicios[f.ejercicioId]?.nombre, indicacion(f.plan)];
     if (!f.hechas.length) return [[...comun, null, 'Sin registrar']];
@@ -76,20 +78,22 @@ function leerDias(alumnoId, [titulos, ...filas]) {
     const fecha = leerFecha(c.Fecha);
     const semana = leerNumero(c.Semana);
     const escala = clave(c.Escala) || 'rpe';
+    const descanso = c['Descanso (s)'] === '' ? null : leerNumero(c['Descanso (s)']);
     if (escala === '%' && c.Intensidad > 0 && c.Intensidad <= 1.1) c.Intensidad = Math.round(c.Intensidad * 1000) / 10; // Excel guarda 75 % como 0,75
     const ejercicioId = porNombre.get(clave(c.Ejercicio));
     if (!fecha) falla('no entendí la fecha. Escríbela como 07-12-2026.');
     else if (!clave(c['Día'])) falla('falta el nombre del día.');
     else if (!Number.isInteger(semana) || semana < 1) falla('falta el número de semana.');
     else if (!['rpe', 'rir', '%'].includes(escala)) falla('la escala tiene que ser RPE, RIR o %.');
+    else if (c['Descanso (s)'] !== '' && !(Number.isInteger(descanso) && descanso > 0 && descanso <= 1800)) falla('escribe el descanso en segundos, por ejemplo 180.');
     else if (!ejercicioId) falla(`«${c.Ejercicio}» no está en tu biblioteca. Corrige el nombre o créalo en Ejercicios.`);
     else {
       const foco = String(c['Día']).trim();
       const llave = `${fecha}|${foco}`;
       if (!grupos.has(llave)) grupos.set(llave, { fecha, foco, semana, bloque: String(c.Bloque).trim() || 'Bloque 1', filas: [] });
       try {
-        const valores = Object.fromEntries([['series', 'Series'], ['reps', 'Reps'], ['kg', 'Kg'], ['esfuerzo', 'Intensidad']].map(([a, t]) => [a, String(c[t])]));
-        grupos.get(llave).filas.push({ numero, ejercicioId, escala, seccion: String(c['Sección']), nota: String(c.Nota), series: separarSeries(valores) });
+        const valores = Object.fromEntries([['series', 'Series'], ['tipos', 'Tipos'], ['reps', 'Reps'], ['kg', 'Kg'], ['esfuerzo', 'Intensidad']].map(([a, t]) => [a, String(c[t])]));
+        grupos.get(llave).filas.push({ numero, ejercicioId, escala, descanso, seccion: String(c['Sección']), nota: String(c.Nota), series: separarSeries(valores) });
       } catch (error) {
         falla(error.message);
       }
@@ -144,7 +148,8 @@ export function vistaExcel(alumnoId) {
         <h2>Programar desde Excel</h2>
         <p>Descarga el Excel, cambia o agrega filas en la hoja «${HOJA}» y súbelo aquí. Antes de guardar verás qué cambia.
           Usa siempre uno recién descargado: uno antiguo deshace lo que hayas cambiado después en la app.</p>
-        <p>Cada fila es un ejercicio. En reps puedes poner <b>5</b>, <b>8-10</b> o <b>5/3/3</b>, y en intensidad <b>8</b> o <b>6-7-7,5</b>.</p>
+        <p>Cada fila es un ejercicio. En reps puedes poner <b>5</b>, <b>8-10</b> o <b>5/3/3</b>, y en intensidad <b>8</b> o <b>6-7-7,5</b>.
+          En tipos, <b>W</b> es calentamiento, <b>F</b> al fallo y <b>D</b> descendente: <b>W/1/1/F</b>.</p>
         <input type="file" accept=".xlsx" data-accion="revisarExcel" data-alumno="${alumnoId}" aria-label="Excel con la programación">
       </section>
       ${revision?.alumnoId === alumnoId ? resultado(revision) : ''}

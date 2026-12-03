@@ -1,9 +1,9 @@
 // Revisión de sesiones: la pantalla del computador.
 import { acciones, datos } from './almacen.js';
-import { desvios, dobleProgresion, mejorMaximo, numero } from './calculo.js';
+import { deTrabajo, desvios, dobleProgresion, mejorMaximo, numero } from './calculo.js';
 import { avisoRespaldo } from './respaldo.js';
 import { miniatura, resumen } from './figuras.js';
-import { barra, conEsfuerzo, fechaCompleta, fechaCorta, fechaLarga, indicacion, indicacionSerie, texto } from './util.js';
+import { barra, conEsfuerzo, fechaCompleta, fechaCorta, fechaLarga, indicacion, indicacionSerie, marcaSerie, minutos, texto } from './util.js';
 
 const programadas = (dia) => dia.prescripciones.reduce((n, p) => n + p.series, 0);
 const conDesvio = (dia) =>
@@ -72,7 +72,7 @@ function detalle(dia) {
         ${dia.prescripciones.map((p) => ejercicio(dia, p, sesion)).join('')}
       </div>
       <aside class="lado">
-        ${resumen(dia.prescripciones.map((p) => [datos.ejercicios[p.ejercicioId], p.series]))}
+        ${resumen(dia.prescripciones.map((p) => [datos.ejercicios[p.ejercicioId], deTrabajo(p).length]))}
         <section>
           <h2>Series de toda la semana</h2>
           <table class="volumen">
@@ -89,7 +89,7 @@ function ejercicio(dia, p, sesion) {
   const series = datos.series(dia.id, p.id);
   const usado = series.at(-1)?.ejercicioId ?? datos.ejercicioEnUso(dia.id, p);
   const antes = datos.ultimaVez(dia, usado, p.tipo);
-  const { nombre } = datos.ejercicios[p.ejercicioId];
+  const ej = datos.ejercicios[p.ejercicioId];
   const anterior = (n) => antes?.series.find((s) => s.numero === n);
   const hecha = (n) => {
     const s = series.find((x) => x.numero === n);
@@ -99,14 +99,15 @@ function ejercicio(dia, p, sesion) {
   };
   return `
     <section class="tarjeta">
-      <header>${miniatura(nombre)}<div><h2>${texto(nombre)}${p.tipo === 'descarga' ? ', back-off' : ''}</h2><p>${indicacion(p)}</p></div></header>
+      <header>${miniatura(ej)}<div><h2>${texto(ej.nombre)}${p.tipo === 'descarga' ? ', back-off' : ''}</h2>
+        <p>${indicacion(p)}${p.descanso ? `. Descanso ${minutos(p.descanso)}` : ''}</p></div></header>
       ${p.nota ? `<p class="nota">${texto(p.nota)}</p>` : ''}
       ${sesion.estado === 'pendiente'
         ? (antes ? `<p>Última vez (${fechaCorta(antes.fecha)}): ${antes.series.map((s) => conEsfuerzo(s, p.unidad)).join(' / ')}</p>` : '')
         : `<table>
             <thead><tr><th>Serie</th><th>Programado</th><th>Hecho</th><th>${antes ? `Última vez, ${fechaCorta(antes.fecha)}` : ''}</th></tr></thead>
             <tbody>${Array.from({ length: p.series }, (_, i) => i + 1).map((n) => `
-              <tr><th>${n}</th><td>${indicacionSerie(p, n)}</td><td>${hecha(n)}</td><td>${anterior(n) ? conEsfuerzo(anterior(n), p.unidad) : ''}</td></tr>`).join('')}</tbody>
+              <tr><th>${marcaSerie(p, n)}</th><td>${indicacionSerie(p, n)}</td><td>${hecha(n)}</td><td>${anterior(n) ? conEsfuerzo(anterior(n), p.unidad) : ''}</td></tr>`).join('')}</tbody>
           </table>
           ${lectura(dia, p, series, usado)}`}
     </section>`;
@@ -140,8 +141,8 @@ function volumen(dia) {
     return grupos.get(grupo);
   };
   for (const d of datos.diasDe(dia.alumnoId).filter((x) => x.semana === dia.semana && x.bloque === dia.bloque)) {
-    for (const p of d.prescripciones) de(p.ejercicioId).plan += p.series;
-    for (const s of datos.series(d.id)) if (s.reps > 0) de(s.ejercicioId).hechas += 1;
+    for (const p of d.prescripciones) de(p.ejercicioId).plan += deTrabajo(p).length;
+    for (const s of datos.series(d.id)) if (s.reps > 0 && s.tipo !== 'calentamiento') de(s.ejercicioId).hechas += 1;
   }
   return [...grupos];
 }

@@ -40,7 +40,7 @@ El plan gratis pausa los proyectos con poco uso. Para evitarlo, ejecuta `supabas
 
 ## Publicarla
 
-Es una página estática: sirve cualquier alojamiento con https. En Cloudflare Pages se sube un `.zip` con `index.html`, `manifest.webmanifest`, `sw.js`, `_headers`, `css/`, `js/` e `img/`. Si usas otro proyecto de Supabase, cambia también su dirección en `_headers`.
+Es una página estática: sirve cualquier alojamiento con https. `python empaquetar.py` arma el `.zip` que se sube a Cloudflare Pages, y quienes ya tienen la app abierta pasan solos a la versión nueva. Si usas otro proyecto de Supabase, cambia también su dirección en `_headers`.
 
 ## Pruebas
 
@@ -55,7 +55,9 @@ Necesitan internet, porque descargan una base de datos que corre dentro del nave
 |---|---|
 | `js/alumno.js` | «Mi entrenamiento de hoy» |
 | `js/entrenador.js` | Revisión de sesiones |
-| `js/programar.js` | Alumnos, semanas y ejercicios |
+| `js/fichas.js` | Alumnos y sus semanas |
+| `js/programar.js` | Editor de un día y biblioteca de ejercicios |
+| `js/descanso.js` | Cuenta regresiva entre series |
 | `js/figuras.js`, `js/cuerpo.js` | Dibujos de los ejercicios y mapa de músculos |
 | `js/historial.js` | Todo lo que un alumno ha hecho en cada movimiento |
 | `js/marcas.js` | Los 1RM que cada alumno probó en un test o competencia |
