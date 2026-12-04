@@ -14,6 +14,7 @@ import { texto } from './util.js';
 
 const app = document.querySelector('#app');
 const aviso = document.querySelector('#aviso');
+const barraNavegador = document.querySelector('meta[name=theme-color]');
 
 const vistaDemo = () => `
   <main class="inicio">
@@ -88,10 +89,14 @@ function dibujar() {
   app.innerHTML = vista(ruta, id, otro);
   pintarCajon(app.querySelector('.barra, .cabecera'), ruta);
   document.body.className = app.querySelector('.panel') ? 'claro' : '';
+  barraNavegador.content = getComputedStyle(document.body).backgroundColor; // toma el color de la página
   for (const s of app.querySelectorAll('[data-semana]')) s.open = semanasAbiertas.get(s.dataset.semana) ?? s.open;
   if (deslizado) app.querySelector('.biblioteca ul')?.scrollTo(0, deslizado);
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
 }
+
+// Sin esto, en iPhone los botones no muestran que los tocaste.
+document.addEventListener('touchstart', () => {}, { passive: true });
 
 const SIN_GUARDAR = 'No se pudo guardar en este dispositivo. Anota lo que hiciste antes de cerrar la página.';
 let temporizador;

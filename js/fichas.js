@@ -4,7 +4,7 @@ import { edad } from './calculo.js';
 import { rpc } from './nube.js';
 import { listaSemana } from './perfil.js';
 import { seccionRespaldo } from './respaldo.js';
-import { barra, fechaLarga, texto } from './util.js';
+import { barra, fechaLarga, racha, texto } from './util.js';
 
 function compartir(mensaje, ruta) {
   const enlace = `${location.origin}${location.pathname}#/${ruta}`;
@@ -79,7 +79,7 @@ function personal(id) {
     <section>
       <h2>Su perfil</h2>
       ${x.apodo ? `<p>Nickname: <b>${texto(x.apodo)}</b></p>` : ''}
-      <p>Racha: <b>${x.racha} ${x.racha === 1 ? 'día' : 'días'}</b></p>
+      <p>${racha(x.racha)}</p>
       ${x.nacimiento ? `<p>Edad: <b>${edad(x.nacimiento)} años</b></p>` : ''}
       ${x.sexo ? `<p>Sexo: <b>${x.sexo}</b></p>` : ''}
       ${x.semana.some((hacer) => hacer.length) ? `<details data-semana="semana de ${id}"><summary>Su semana</summary>${listaSemana(x.semana)}</details>` : ''}

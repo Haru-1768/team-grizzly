@@ -110,6 +110,12 @@ export function cuantos() {
   const [a, b] = [sigo, seguidores].map((lista) => lista.filter((x) => x.aceptado).length);
   return `<a href="#/amigos"><b>${a}</b> siguiendo</a> <a href="#/amigos"><b>${b}</b> ${b === 1 ? 'seguidor' : 'seguidores'}</a>`;
 }
+
+export const dias = (n) => `${n} ${n === 1 ? 'día' : 'días'}`;
+// La llama se llena mientras la racha sigue viva.
+export const llama = (n) => icono('M13.5 2c0 4.6 6 6.6 6 12.5a7.5 7.5 0 0 1-15 0c0-3 1.3-5.2 3-7 0 2 .6 3.3 2 4.2-.2-4 .9-7.5 4-9.7z').replace('<svg', `<svg class="llama${n ? ' viva' : ''}"`);
+export const racha = (n) => `<span class="racha">${llama(n)}${n ? `${dias(n)} de racha` : 'Sin racha'}</span>`;
+
 const solicitudes = () => datos.personal.seguidores.filter((x) => !x.aceptado).length;
 
 export const enlaces = (lista, activo) => lista.map(([ruta, t, trazo]) => `

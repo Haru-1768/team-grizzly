@@ -3,7 +3,7 @@ import { acciones, datos, sincronizar } from './almacen.js';
 import { edad } from './calculo.js';
 import { rpc } from './nube.js';
 import { MUSCULOS } from './programar.js';
-import { avatar, barra, botonMenu, cuantos, estadoNube, icono, isoLocal, miNombre, texto } from './util.js';
+import { avatar, barra, botonMenu, cuantos, dias, estadoNube, icono, isoLocal, llama, miNombre, racha, texto } from './util.js';
 
 // El alumno ve estas pantallas con fondo oscuro y el entrenador con el suyo.
 const marco = (titulo, ruta, contenido, volver) => (datos.yo.rol === 'entrenador' ? `
@@ -14,7 +14,6 @@ const marco = (titulo, ruta, contenido, volver) => (datos.yo.rol === 'entrenador
   </header>
   <main class="sesion personal">${estadoNube()}${contenido}</main>`);
 
-const dias = (n) => `${n} ${n === 1 ? 'día' : 'días'}`;
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 export const listaSemana = (semana) => `
   <ul class="datos">${semana.map((hacer, i) => `<li><span>${DIAS[i]}</span><b>${hacer.map(texto).join(', ') || '–'}</b></li>`).join('')}</ul>`;
@@ -40,13 +39,15 @@ export function vistaPerfil(modo) {
   return marco('Perfil', 'perfil', `
     <section class="presentacion">
       ${avatar(miNombre())}
-      <div><h2>${texto(miNombre())}</h2>${yo.apodo ? `<p>${texto(datos.yo.nombre)}</p>` : ''}<p class="cuantos">${cuantos()}</p></div>
+      <div><h2>${texto(miNombre())}</h2>${yo.apodo ? `<p>${texto(datos.yo.nombre)}</p>` : ''}</div>
+      <p class="cuantos">${cuantos()}</p>
       <a class="secundario" href="#/perfil/editar">Editar</a>
     </section>
     ${datos.yo.rol === 'entrenador' ? '' : `
-    <section>
-      <h2>Racha: ${dias(yo.racha)}</h2>
-      <p>Suma cada día que entrenas. Se corta si pasan más de 3 días sin entrenar.</p>
+    <section class="mi-racha">
+      ${llama(yo.racha)}
+      <h2>${yo.racha ? `${dias(yo.racha)} de racha` : 'Sin racha'}</h2>
+      <p>${yo.racha ? 'Suma cada día que entrenas. Se corta si pasan más de 3 días sin entrenar.' : 'Registra una serie hoy y parte una nueva.'}</p>
     </section>`}
     <section>
       <h2>Tus datos</h2>
@@ -70,13 +71,40 @@ export function vistaPerfil(modo) {
 
 // ---------- La semana ----------
 
+const diaSemana = (f) => (f.getDay() + 6) % 7; // el lunes es el 0
+
+// Las series que lleva esta semana, un día por barra. El calentamiento no cuenta.
+function barrasSemana() {
+  const hoy = new Date();
+  const lunes = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - diaSemana(hoy));
+  const series = DIAS.map(() => 0);
+  for (const { id, fecha } of datos.entrenados(datos.yo.id)) {
+    if (fecha >= lunes) series[diaSemana(fecha)] += datos.series(id).filter((s) => s.tipo !== 'calentamiento').length;
+  }
+  const total = series.reduce((a, b) => a + b);
+  if (!total) return '';
+  const mayor = Math.max(...series);
+  const barra = (n) => {
+    const alto = n ? Math.max(10, Math.round((n / mayor) * 72)) : 4;
+    return `<svg width="28" height="96" aria-hidden="true">${n ? `<text x="14" y="${88 - alto}">${n}</text>` : ''}<rect class="${n ? 'hecho' : ''}" y="${96 - alto}" width="28" height="${alto + 6}" rx="${n ? 6 : 2}"/></svg>`;
+  };
+  return `
+    <section>
+      <h2>${total} ${total === 1 ? 'serie' : 'series'} esta semana</h2>
+      <ol class="barras">${series.map((n, i) => `
+        <li ${i === diaSemana(hoy) ? 'aria-current="date"' : ''}>${barra(n)}<span aria-hidden="true">${i === diaSemana(hoy) ? 'Hoy' : DIAS[i][0]}</span><span class="oculto">${DIAS[i]}: ${n} series</span></li>`).join('')}
+      </ol>
+    </section>`;
+}
+
 export function vistaSemana() {
   const { semana } = datos.personal.yo;
-  const hoy = (new Date().getDay() + 6) % 7;
+  const hoy = diaSemana(new Date());
   const { semanas, actual } = datos.rutina(datos.yo.id);
   const rutina = (semanas[actual] ?? []).map((d, i) => `Día ${i + 1}: ${d.foco}`);
   const ejercicios = Object.values(datos.ejercicios).filter((e) => !e.archivado).map((e) => e.nombre).sort((a, b) => a.localeCompare(b));
   return marco('Mi semana', 'semana', `
+    ${datos.yo.rol === 'entrenador' ? '' : barrasSemana()}
     <p>Toca un día y anota qué vas a entrenar. Lo ven quienes te siguen.</p>
     <div class="semana">${DIAS.map((nombre, i) => `
       <details data-semana="mi-dia-${i}">
@@ -118,7 +146,7 @@ export function vistaAmigos() {
     </section>
     ${gente('Quieren seguirte', seguidores.filter((x) => !x.aceptado), (x) => `<p><b>${texto(nombreDe(x))}</b></p><div>${boton('aceptar', x, 'Aceptar', 'principal')}${boton('quitarSeguidor', x, 'Rechazar')}</div>`)}
     ${gente('Sigues a', sigo, (x) => (x.aceptado
-      ? `<a href="#/amigo/${x.id}"><b>${texto(nombreDe(x))}</b>Racha: ${dias(x.racha)}</a>`
+      ? `<a href="#/amigo/${x.id}"><b>${texto(nombreDe(x))}</b>${racha(x.racha)}</a>`
       : `<p><b>${texto(nombreDe(x))}</b>Esperando respuesta</p>${boton('dejarDeSeguir', x, 'Cancelar')}`))}
     ${gente('Te siguen', seguidores.filter((x) => x.aceptado), (x) => `<p><b>${texto(nombreDe(x))}</b></p>${boton('quitarSeguidor', x, 'Quitar')}`)}`);
 }
@@ -126,7 +154,7 @@ export function vistaAmigos() {
 export function vistaAmigo(id) {
   const x = datos.personal.sigo.find((s) => s.id === id && s.aceptado);
   return x ? marco(nombreDe(x), 'amigos', `
-    <section class="presentacion">${avatar(nombreDe(x))}<div><h2>${texto(nombreDe(x))}</h2><p>Racha: ${dias(x.racha)}</p></div></section>
+    <section class="presentacion">${avatar(nombreDe(x))}<div><h2>${texto(nombreDe(x))}</h2><p>${racha(x.racha)}</p></div></section>
     <section><h2>Su semana</h2>${listaSemana(x.semana)}</section>
     <button class="enlace" data-accion="dejarDeSeguir" data-id="${x.id}">Dejar de seguir</button>`, 'amigos') : vistaAmigos();
 }
