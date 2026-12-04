@@ -191,6 +191,14 @@ async function permisos() {
   await como(COACH, `select borrar_marca('{"id":"${id('81')}"}')`);
   igual('El entrenador borra un 1RM', (await leer(COACH)).marcas, []);
 
+  const respuestas = { objetivo: 'Ganar fuerza', experiencia: '2 a 5 años', dias: 4, gimnasio: 'X' };
+  const antes = (await leer(A)).alumnos[0].respuestas;
+  await como(A, `select guardar_respuestas('${JSON.stringify({ ...respuestas, dias: 3 })}')`);
+  await como(A, `select guardar_respuestas('${JSON.stringify(respuestas)}')`);
+  igual('A cambia sus respuestas y el entrenador las recibe', [antes, (await leer(COACH)).alumnos.map((a) => a.respuestas && ordenar(a.respuestas))], [null, [ordenar(respuestas), null]]);
+  igual('B no ve ni cambia las respuestas de A', [
+    await como(B, 'select * from respuestas'), await como(B, 'update respuestas set dias = 1'), await como(B, `insert into respuestas values ('${A}', '', '', 1, '')`)], [0, 0, 'rechazado']);
+
   const historial = async (quien, de) => (await comoPersona(db, quien, `select historial('{"alumnoId":"${de}"}') as r`)).rows[0].r;
   await db.exec(`update dias set fecha = current_date - 200 where id = '${id('21')}'`);
   igual('El historial llega más atrás que las 12 semanas de la copia', [
@@ -221,7 +229,7 @@ async function permisos() {
   const respaldar = async (quien) => (await comoPersona(db, quien, `select respaldo('{}') as r`)).rows[0].r;
   const restaurar = async (base, quien, copia) => (await comoPersona(base, quien, 'select restaurar($1::jsonb) as n', [JSON.stringify(copia)])).rows[0].n;
   const contar = async (base) => (await base.query(`select (select count(*)::int from dias) as dias, (select count(*)::int from series) as series,
-    (select count(*)::int from ejercicios) as ejercicios, (select count(*)::int from notas_privadas) as notas`)).rows[0];
+    (select count(*)::int from ejercicios) as ejercicios, (select count(*)::int from notas_privadas) as notas, (select count(*)::int from respuestas) as respuestas`)).rows[0];
   const copia = await respaldar(COACH);
   const completo = await contar(db);
 
@@ -234,11 +242,12 @@ async function permisos() {
   igual('Un alumno no puede cargar un respaldo', await restaurar(db, B, { ...copia, ejercicios: [{ id: id('66'), nombre: 'Colado', grupo: 'X', paso_kg: 1 }] }).catch(() => 'rechazado'), 'rechazado');
 
   const antigua = structuredClone(copia);
+  delete antigua.respuestas;
   for (const e of antigua.ejercicios) for (const campo of ['medida', 'equipo', 'otros', 'dibujo', 'archivado']) delete e[campo];
   for (const p of antigua.prescripciones) { delete p.descanso; delete p.tipos; }
   await db.exec('delete from series; delete from sesiones; delete from bloques;');
   await restaurar(db, COACH, antigua);
-  igual('También recupera un respaldo de antes de que existieran los tipos de serie', [await contar(db), (await leer(COACH)).dias.flatMap((d) => d.prescripciones.map((p) => p.tipos.length))], [completo, [0]]);
+  igual('También recupera un respaldo de antes de que existieran los tipos de serie y las respuestas', [await contar(db), (await leer(COACH)).dias.flatMap((d) => d.prescripciones.map((p) => p.tipos.length))], [completo, [0]]);
 
   // Se pierde el proyecto completo: base vacía y cada persona crea otra cuenta, con otro identificador.
   const nueva = await crearBase();

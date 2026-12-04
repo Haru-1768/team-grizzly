@@ -63,7 +63,7 @@ Necesitan internet, porque descargan una base de datos que corre dentro del nave
 | `js/marcas.js` | Los 1RM que cada alumno probó en un test o competencia |
 | `js/excel.js`, `js/xlsx.js` | Descargar el Excel de un alumno y programarle semanas desde ahí |
 | `js/respaldo.js` | Descargar una copia de todo y recuperarla |
-| `js/cuenta.js` | Entrar, crear la cuenta con invitación, cambiar la contraseña y salir |
+| `js/cuenta.js` | Entrar, crear la cuenta con invitación, responder sus preguntas, cambiar la contraseña y salir |
 | `js/calculo.js` | Máximos estimados, cargas sugeridas y progresión |
 | `js/almacen.js` | Guarda en el dispositivo y sube cuando hay conexión |
 | `js/nube.js`, `js/config.js` | Comunicación con Supabase |

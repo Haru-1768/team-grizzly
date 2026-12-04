@@ -25,7 +25,10 @@ const ejercicios = {
 };
 
 const alumnos = [
-  { id: 'tomas', nombre: 'Tomás Rivas', disciplina: 'Powerlifting' },
+  {
+    id: 'tomas', nombre: 'Tomás Rivas', disciplina: 'Powerlifting',
+    respuestas: { objetivo: 'Competir', experiencia: '2 a 5 años', dias: 4, gimnasio: 'Gimnasio del barrio' },
+  },
   { id: 'camila', nombre: 'Camila Soto', disciplina: 'Fisicoculturismo' },
   { id: 'diego', nombre: 'Diego Fuentes', disciplina: 'Powerlifting' },
 ];

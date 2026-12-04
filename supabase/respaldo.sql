@@ -9,7 +9,7 @@ declare
   todo jsonb := '{}';
 begin
   foreach t in array array[
-    'perfiles', 'notas_privadas', 'ejercicios', 'ejercicio_alias', 'ejercicio_alternativas',
+    'perfiles', 'notas_privadas', 'respuestas', 'ejercicios', 'ejercicio_alias', 'ejercicio_alternativas',
     'marcas', 'bloques', 'dias', 'prescripciones', 'sesiones', 'series', 'revisiones'
   ] loop
     execute format('select coalesce(jsonb_agg(x), ''[]'') from public.%I x', t) into filas;
@@ -50,6 +50,7 @@ begin
     ['ejercicio_alias', 'true'],
     ['ejercicio_alternativas', 'true'],
     ['notas_privadas', 'alumno_id in (select id from public.perfiles)'],
+    ['respuestas', 'alumno_id in (select id from public.perfiles)'],
     ['marcas', 'alumno_id in (select id from public.perfiles)'],
     ['bloques', 'alumno_id is null or alumno_id in (select id from public.perfiles)'],
     ['dias', 'bloque_id in (select id from public.bloques)'],

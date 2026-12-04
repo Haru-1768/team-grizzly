@@ -52,6 +52,10 @@ const tipos = {
     llave: 'sesion', nube: 'guardar_sesion',
     local: (d) => { base.sesiones[d.diaId] = { ...base.sesiones[d.diaId], ...d, ...('terminada' in d && { revisada: false }) }; },
   },
+  respuestas: {
+    llave: 'respuestas', nube: 'guardar_respuestas',
+    local: (d) => { base.alumnos = base.alumnos.map((a) => (a.id === quien ? { ...a, respuestas: d } : a)); },
+  },
   revision: { llave: 'revision', nube: 'guardar_revision', local: (d) => { base.sesiones[d.diaId] = { ...base.sesiones[d.diaId], revisada: true }; } },
   ejercicio: { llave: 'ejercicio', nube: 'guardar_ejercicio', local: (d) => { base.ejercicios[d.id] = d; } },
   dia: {
@@ -62,7 +66,7 @@ const tipos = {
   marca: { llave: 'marca', nube: 'guardar_marca', local: (d) => { base.marcas = [...base.marcas.filter((x) => x.id !== d.id), d]; } },
   borrarMarca: { llave: 'marca', nube: 'borrar_marca', local: (d) => { base.marcas = base.marcas.filter((x) => x.id !== d.id); } },
 };
-const delAlumno = ['serie', 'borrarSerie', 'sesion'];
+const delAlumno = ['serie', 'borrarSerie', 'sesion', 'respuestas'];
 let espera;
 
 function cambiar(tipo, id, valores) {
@@ -233,6 +237,7 @@ export const acciones = {
     return escribir();
   },
   guardarSesion: (diaId, valores) => cambiar('sesion', diaId, { diaId, ...valores }),
+  guardarRespuestas: (r) => cambiar('respuestas', quien, r),
   marcarRevisada: (diaId) => cambiar('revision', diaId, { diaId }),
   guardarEjercicio: (e) => cambiar('ejercicio', e.id, e),
   guardarDia: (d) => cambiar('dia', d.id, d),

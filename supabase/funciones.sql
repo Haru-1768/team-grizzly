@@ -46,7 +46,8 @@ language sql stable set search_path = '' as $$
     'yo', (select jsonb_build_object('id', f.id, 'nombre', f.nombre, 'rol', f.rol) from public.perfiles f where f.id = auth.uid()),
     'alumnos', (
       select coalesce(jsonb_agg(jsonb_build_object(
-        'id', f.id, 'nombre', f.nombre, 'disciplina', f.disciplina) order by f.nombre), '[]')
+        'id', f.id, 'nombre', f.nombre, 'disciplina', f.disciplina,
+        'respuestas', (select to_jsonb(r) - 'alumno_id' from public.respuestas r where r.alumno_id = f.id)) order by f.nombre), '[]')
       from public.perfiles f where f.rol = 'alumno'),
     'marcas', (
       select coalesce(jsonb_agg(jsonb_build_object(
@@ -127,6 +128,14 @@ language sql set search_path = '' as $$
   on conflict (alumno_id, dia_id) do update set
     nota = case when p ? 'nota' then excluded.nota else s.nota end,
     terminada_en = case when p ? 'terminada' then excluded.terminada_en else s.terminada_en end
+$$;
+
+create function guardar_respuestas(p jsonb) returns void
+language sql set search_path = '' as $$
+  insert into public.respuestas (alumno_id, objetivo, experiencia, dias, gimnasio)
+  values (auth.uid(), p ->> 'objetivo', p ->> 'experiencia', (p ->> 'dias')::int, p ->> 'gimnasio')
+  on conflict (alumno_id) do update set
+    objetivo = excluded.objetivo, experiencia = excluded.experiencia, dias = excluded.dias, gimnasio = excluded.gimnasio
 $$;
 
 -- ---------- Guardar: lo que hace el entrenador ----------

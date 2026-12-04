@@ -86,7 +86,7 @@ function otrosDias(alumnoId, actual) {
     <section class="otros">
       ${dias.length ? `<h2>Otros días</h2><ul>${dias.map((d) => `
         <li><a href="#/dia/${d.id}"><b>${texto(d.foco)}</b> ${fechaLarga(d.fecha)} <span>${estados[datos.sesion(d.id).estado]}</span></a></li>`).join('')}</ul>` : ''}
-      ${datos.esDemo ? '' : '<button class="enlace" data-accion="salir">Cerrar sesión</button>'}
+      ${datos.esDemo ? '' : '<a class="enlace" href="#/datos">Mis datos</a><button class="enlace" data-accion="salir">Cerrar sesión</button>'}
       ${CREDITOS}
     </section>`;
 }

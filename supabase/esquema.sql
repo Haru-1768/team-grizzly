@@ -22,6 +22,15 @@ create table notas_privadas (
   texto text not null default ''
 );
 
+-- Lo que el alumno responde al crear su cuenta. Va aparte porque puede cambiarlo, y su perfil no.
+create table respuestas (
+  alumno_id uuid primary key references perfiles (id) on delete cascade,
+  objetivo text not null,
+  experiencia text not null,
+  dias int not null check (dias between 1 and 7),
+  gimnasio text not null
+);
+
 -- Toda cuenta nueva parte como alumno y sin nada asignado.
 create function crear_perfil() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -186,6 +195,7 @@ $$;
 -- Escrito tabla por tabla para que el editor de Supabase reconozca que están protegidas.
 alter table perfiles enable row level security;
 alter table notas_privadas enable row level security;
+alter table respuestas enable row level security;
 alter table ejercicios enable row level security;
 alter table ejercicio_alias enable row level security;
 alter table ejercicio_alternativas enable row level security;
@@ -201,7 +211,7 @@ do $$
 declare t text;
 begin
   foreach t in array array[
-    'perfiles', 'notas_privadas', 'ejercicios', 'ejercicio_alias', 'ejercicio_alternativas',
+    'perfiles', 'notas_privadas', 'respuestas', 'ejercicios', 'ejercicio_alias', 'ejercicio_alternativas',
     'marcas', 'bloques', 'dias', 'prescripciones', 'sesiones', 'series', 'revisiones'
   ] loop
     execute format('revoke all on %I from anon', t);
@@ -212,6 +222,7 @@ begin
 end $$;
 
 create policy ver on perfiles for select to authenticated using (id = auth.uid());
+create policy propias on respuestas to authenticated using (alumno_id = auth.uid()) with check (alumno_id = auth.uid());
 create policy ver on marcas for select to authenticated using (alumno_id = auth.uid());
 create policy ver on ejercicios for select to authenticated using (true);
 create policy ver on ejercicio_alternativas for select to authenticated using (true);

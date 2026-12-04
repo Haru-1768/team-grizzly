@@ -63,6 +63,13 @@ span.mini { display: grid; place-items: center; background: var(--campo); color:
 .inicio form, .inicio label, .ficha, .ficha label { display: grid; gap: .35rem; }
 .inicio form, .ficha { gap: .9rem; }
 .inicio input { height: 52px; padding: 0 .8rem; }
+.inicio fieldset { display: flex; flex-wrap: wrap; gap: .4rem; border: 0; padding: 0; }
+.inicio legend { padding: 0 0 .5rem; }
+.inicio fieldset label { position: relative; }
+.inicio [type=radio] { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.inicio fieldset span { display: grid; place-items: center; min-width: 44px; min-height: 48px; padding: 0 .9rem; border-radius: 8px; background: var(--campo); }
+.inicio :checked + span { background: var(--marca); color: var(--sobre-marca); font-weight: 600; }
+.inicio :focus-visible + span { outline: 3px solid var(--marca); outline-offset: 2px; }
 
 /* Entrenamiento de hoy */
 .cabecera { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: auto 1fr auto; gap: .75rem; align-items: center; padding: .6rem max(1rem, 50vw - 17rem) 0; background: var(--fondo); }

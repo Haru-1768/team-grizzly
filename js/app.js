@@ -1,6 +1,6 @@
 import { abrir, acciones, alCambiar, datos } from './almacen.js';
 import { accionesAlumno, vistaAlumno } from './alumno.js';
-import { accionesCuenta, vistaClave, vistaEntrar, vistaInvitacion } from './cuenta.js';
+import { accionesCuenta, vistaClave, vistaEntrar, vistaInvitacion, vistaRespuestas } from './cuenta.js';
 import { accionesEntrenador, vistaEntrenador } from './entrenador.js';
 import { accionesExcel, vistaExcel } from './excel.js';
 import { accionesFichas, vistaAlumnos, vistaFicha } from './fichas.js';
@@ -56,6 +56,11 @@ function vista(ruta, id, otro) {
   }
   if (!datos.yo) return vistaCargando();
   if (datos.yo.rol === 'entrenador') return delEntrenador[ruta]?.(id, otro) || vistaEntrenador();
+  // Las preguntas aparecen hasta que las responda, pero nunca en medio de un entrenamiento ni encima de su informe.
+  const alumno = datos.alumno(datos.yo.id);
+  const hoy = datos.hoy(alumno.id);
+  const ocupado = ruta === 'dia' || (hoy && datos.sesion(hoy.id).estado !== 'pendiente');
+  if (ruta === 'datos' || (alumno.respuestas === null && !ocupado)) return vistaRespuestas(alumno);
   return vistaAlumno(datos.yo.id, ruta === 'dia' && datos.dia(id) ? id : undefined);
 }
 

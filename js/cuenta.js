@@ -1,5 +1,5 @@
-// Entrar, crear la cuenta con una invitación y salir.
-import { abrir, olvidar, usarDemo } from './almacen.js';
+// Entrar, crear la cuenta con una invitación, responder sus preguntas y salir.
+import { abrir, acciones, olvidar, usarDemo } from './almacen.js';
 import { cambiarClave, entrar, registrar, salir } from './nube.js';
 import { texto } from './util.js';
 
@@ -46,6 +46,26 @@ export const vistaClave = (codigo) => `
     <a href="#/">Volver</a>
   </main>`;
 
+const opciones = (nombre, pregunta, lista, elegida) => `
+  <fieldset>
+    <legend>${pregunta}</legend>
+    ${lista.map((o) => `<label><input type="radio" name="${nombre}" value="${o}" required ${o === elegida ? 'checked' : ''}><span>${o}</span></label>`).join('')}
+  </fieldset>`;
+
+export const vistaRespuestas = ({ respuestas: r }) => `
+  <main class="inicio">
+    <h1>Cuéntale de ti a tu entrenador</h1>
+    <p>Con esto arma tu programación. Solo lo ven tú y tu entrenador, y puedes cambiarlo cuando quieras.</p>
+    <form data-accion="responder">
+      ${opciones('objetivo', '¿Cuál es tu objetivo principal?', ['Ganar fuerza', 'Ganar músculo', 'Bajar grasa', 'Competir', 'Mejorar la salud'], r?.objetivo)}
+      ${opciones('experiencia', '¿Cuánto tiempo llevas entrenando?', ['Menos de 6 meses', '6 meses a 2 años', '2 a 5 años', 'Más de 5 años'], r?.experiencia)}
+      ${opciones('dias', '¿Cuántos días por semana puedes entrenar?', [1, 2, 3, 4, 5, 6], r?.dias)}
+      <label>¿En qué gimnasio entrenas? Si es en tu casa, escribe «en casa». <input name="gimnasio" maxlength="80" value="${texto(r?.gimnasio)}" required></label>
+      <button class="principal">Guardar</button>
+    </form>
+    ${r ? '<a href="#/">Volver</a>' : '<button class="enlace" data-accion="salir">Cerrar sesión</button>'}
+  </main>`;
+
 const mensajes = {
   invalid_credentials: 'El correo o la contraseña no coinciden.',
   email_not_confirmed: 'Falta confirmar tu correo. Busca el mensaje que te llegó.',
@@ -74,6 +94,12 @@ export const accionesCuenta = {
     let correo;
     const resultado = await intentar(async () => { correo = await cambiarClave(codigo, f.clave.value); });
     return resultado === true ? `Contraseña cambiada. Tu correo para entrar es ${correo}.` : resultado;
+  },
+  responder(_, f) {
+    const { dias, gimnasio, ...otras } = Object.fromEntries(new FormData(f));
+    location.hash = '#/';
+    setTimeout(() => scrollTo(0, 0));
+    return acciones.guardarRespuestas({ ...otras, dias: Number(dias), gimnasio: gimnasio.trim() }) && { aviso: 'Respuestas guardadas.' };
   },
   demo({ si }) {
     usarDemo(Boolean(si));

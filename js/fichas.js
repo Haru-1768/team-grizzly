@@ -75,6 +75,16 @@ function carpeta(dias, abierta) {
     </div>`;
 }
 
+const respuestas = ({ respuestas: r }) => (r === undefined ? '' : `
+  <section>
+    <h2>Sobre su entrenamiento</h2>
+    ${r ? `
+      <p>Objetivo: <b>${texto(r.objetivo)}</b></p>
+      <p>Experiencia: <b>${texto(r.experiencia)}</b></p>
+      <p>Días por semana: <b>${r.dias}</b></p>
+      <p>Gimnasio: <b>${texto(r.gimnasio)}</b></p>` : '<p>Va a responder unas preguntas la próxima vez que abra la app.</p>'}
+  </section>`);
+
 export function vistaFicha(alumnoId) {
   const alumno = datos.alumno(alumnoId);
   const lista = semanas(alumnoId);
@@ -98,6 +108,7 @@ export function vistaFicha(alumnoId) {
           ${datos.esDemo ? '' : `<a class="secundario" href="#/historial/${alumnoId}">Historial de movimientos</a>
           <a class="secundario" href="#/excel/${alumnoId}">Descargar o subir Excel</a>${claveOlvidada(alumno)}`}
         </section>
+        ${respuestas(alumno)}
       </aside>
     </main>`;
 }
