@@ -169,7 +169,7 @@ function elegir(id) {
 
 const MEDIDAS = { '': 'Peso y reps', reps: 'Solo reps', tiempo: 'Tiempo en segundos', minutos: 'Tiempo en minutos' };
 const EQUIPOS = ['Barra', 'Mancuerna', 'Máquina', 'Polea', 'Smith', 'Disco', 'Kettlebell', 'Banda', 'TRX', 'Anillas', 'Peso corporal', 'Otro'];
-const MUSCULOS = ['Pecho', 'Espalda', 'Hombro', 'Bíceps', 'Tríceps', 'Antebrazo', 'Core', 'Lumbar', 'Cuádriceps', 'Femoral', 'Glúteo', 'Aductor', 'Pantorrilla'];
+export const MUSCULOS = ['Pecho', 'Espalda', 'Hombro', 'Bíceps', 'Tríceps', 'Antebrazo', 'Core', 'Lumbar', 'Cuádriceps', 'Femoral', 'Glúteo', 'Aductor', 'Pantorrilla'];
 
 // Distintos nombres de lo mismo: se encuentra con cualquiera.
 const SINONIMOS = [

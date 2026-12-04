@@ -10,7 +10,8 @@ declare
 begin
   foreach t in array array[
     'perfiles', 'notas_privadas', 'respuestas', 'ejercicios', 'ejercicio_alias', 'ejercicio_alternativas',
-    'marcas', 'bloques', 'dias', 'prescripciones', 'sesiones', 'series', 'revisiones'
+    'marcas', 'bloques', 'dias', 'prescripciones', 'sesiones', 'series', 'revisiones',
+    'datos_personales', 'semana_propia', 'seguidos'
   ] loop
     execute format('select coalesce(jsonb_agg(x), ''[]'') from public.%I x', t) into filas;
     todo := todo || jsonb_build_object(t, filas);
@@ -57,7 +58,10 @@ begin
     ['prescripciones', 'dia_id in (select id from public.dias)'],
     ['sesiones', 'alumno_id in (select id from public.perfiles) and dia_id in (select id from public.dias)'],
     ['series', 'sesion_id in (select id from public.sesiones)'],
-    ['revisiones', 'sesion_id in (select id from public.sesiones)']
+    ['revisiones', 'sesion_id in (select id from public.sesiones)'],
+    ['datos_personales', 'persona_id in (select id from public.perfiles)'],
+    ['semana_propia', 'persona_id in (select id from public.perfiles)'],
+    ['seguidos', 'seguidor in (select id from public.perfiles) and seguido in (select id from public.perfiles)']
   ] loop
     execute format('insert into public.%1$I select * from jsonb_populate_recordset(null::public.%1$I, $1) where %2$s on conflict do nothing', par[1], par[2])
     using p -> par[1];

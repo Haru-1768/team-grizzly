@@ -1,11 +1,13 @@
 import { abrir, acciones, alCambiar, datos } from './almacen.js';
 import { accionesAlumno, vistaDia, vistaRutina } from './alumno.js';
+import { cajon, pintarCajon } from './cajon.js';
 import { accionesCuenta, vistaClave, vistaEntrar, vistaInvitacion, vistaRespuestas } from './cuenta.js';
 import { accionesEntrenador, vistaEntrenador } from './entrenador.js';
 import { accionesExcel, vistaExcel } from './excel.js';
 import { accionesFichas, vistaAlumnos, vistaFicha } from './fichas.js';
 import { vistaHistorial } from './historial.js';
 import { accionesMarcas, vistaMarcas } from './marcas.js';
+import { accionesPerfil, vistaAmigo, vistaAmigos, vistaPerfil, vistaSemana } from './perfil.js';
 import { accionesProgramar, vistaEditar, vistaEjercicios } from './programar.js';
 import { accionesRespaldo } from './respaldo.js';
 import { texto } from './util.js';
@@ -45,6 +47,13 @@ const delEntrenador = {
   historial: (id, ejercicioId) => !datos.esDemo && datos.alumno(id) && vistaHistorial(id, ejercicioId),
 };
 
+const deCadaUno = {
+  perfil: (modo) => vistaPerfil(modo),
+  semana: () => vistaSemana(),
+  amigos: () => vistaAmigos(),
+  amigo: (id) => vistaAmigo(id),
+};
+
 function vista(ruta, id, otro) {
   if (ruta === 'invitacion') return vistaInvitacion(id);
   if (ruta === 'clave') return vistaClave(id);
@@ -55,11 +64,12 @@ function vista(ruta, id, otro) {
     return delEntrenador[ruta]?.(id, otro) || vistaDemo();
   }
   if (!datos.yo) return vistaCargando();
-  if (datos.yo.rol === 'entrenador') return delEntrenador[ruta]?.(id, otro) || vistaEntrenador();
+  if (datos.yo.rol === 'entrenador') return (deCadaUno[ruta] ?? delEntrenador[ruta])?.(id, otro) || vistaEntrenador();
   if (ruta === 'dia' && datos.dia(id)) return vistaDia(datos.dia(id));
   // Las preguntas aparecen antes de la rutina hasta que las responda.
   const alumno = datos.alumno(datos.yo.id);
-  return ruta === 'datos' || alumno.respuestas === null ? vistaRespuestas(alumno) : vistaRutina(alumno.id);
+  if (ruta === 'datos' || alumno.respuestas === null) return vistaRespuestas(alumno);
+  return deCadaUno[ruta]?.(id) ?? vistaRutina(alumno.id);
 }
 
 let escribiendo = false; // hay un formulario a medio llenar
@@ -76,6 +86,7 @@ function dibujar() {
   const foco = document.activeElement?.id;
   const deslizado = app.querySelector('.biblioteca ul')?.scrollTop;
   app.innerHTML = vista(ruta, id, otro);
+  pintarCajon(app.querySelector('.barra, .cabecera'), ruta);
   document.body.className = app.querySelector('.panel') ? 'claro' : '';
   for (const s of app.querySelectorAll('[data-semana]')) s.open = semanasAbiertas.get(s.dataset.semana) ?? s.open;
   if (deslizado) app.querySelector('.biblioteca ul')?.scrollTo(0, deslizado);
@@ -113,6 +124,7 @@ const manejadores = {
   ...accionesMarcas,
   ...accionesExcel,
   ...accionesCuenta,
+  ...accionesPerfil,
   ...accionesRespaldo,
 };
 
@@ -130,7 +142,7 @@ async function ejecutar(elemento, redibujar) {
   if (redibujar) dibujar();
 }
 
-app.addEventListener('click', (e) => {
+function alPulsar(e) {
   const boton = e.target.closest('button[data-accion]');
   if (!boton) return;
   ejecutar(boton, true);
@@ -139,7 +151,9 @@ app.addEventListener('click', (e) => {
     serie?.focus({ preventScroll: true });
     serie?.closest('.ejercicio').scrollIntoView({ block: 'nearest' });
   }
-});
+}
+app.addEventListener('click', alPulsar);
+cajon.addEventListener('click', alPulsar);
 app.addEventListener('submit', (e) => {
   e.preventDefault();
   ejecutar(e.target, true);

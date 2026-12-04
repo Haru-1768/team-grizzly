@@ -90,12 +90,36 @@ export function estadoNube() {
 }
 
 export const icono = (trazo) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${trazo}"/></svg>`;
-const paginas = [
+export const paginas = [
   ['entrenador', 'Sesiones', 'M6 4h12v17H6zM9 4V2.5h6V4M9 13l2 2 4-4'],
   ['alumnos', 'Alumnos', 'M12.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5c2 .8 3 2.6 3 5.5'],
   ['ejercicios', 'Ejercicios', 'M7 6v12M3.5 9v6M17 6v12M20.5 9v6M7 12h10'],
 ];
-const salida = icono('M14 4h6v16h-6M4 12h11M11 8l4 4-4 4');
+// Lo propio de cada persona, sea alumno o entrenador.
+export const personales = [
+  ['perfil', 'Perfil', 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7'],
+  ['semana', 'Mi semana', 'M4 5h16v15H4zM4 10h16M8 2.5v5M16 2.5v5'],
+  ['amigos', 'Amigos', 'M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 21c0-4.5 3-7 7-7s7 2.5 7 7M19 7v6M16 10h6'],
+];
+export const salida = icono('M14 4h6v16h-6M4 12h11M11 8l4 4-4 4');
+
+export const miNombre = () => datos.personal.yo.apodo ?? datos.yo.nombre;
+export const avatar = (nombre) => `<span class="avatar" aria-hidden="true">${texto([...nombre][0])}</span>`;
+export function cuantos() {
+  const { sigo, seguidores } = datos.personal;
+  const [a, b] = [sigo, seguidores].map((lista) => lista.filter((x) => x.aceptado).length);
+  return `<a href="#/amigos"><b>${a}</b> siguiendo</a> <a href="#/amigos"><b>${b}</b> ${b === 1 ? 'seguidor' : 'seguidores'}</a>`;
+}
+const solicitudes = () => datos.personal.seguidores.filter((x) => !x.aceptado).length;
+
+export const enlaces = (lista, activo) => lista.map(([ruta, t, trazo]) => `
+  <a href="#/${ruta}" ${ruta === activo ? 'aria-current="page"' : ''}>${icono(trazo)}${t}${
+    ruta === 'amigos' && solicitudes() ? `<b class="nuevas">${solicitudes()}<span class="oculto"> por responder</span></b>` : ''}</a>`).join('');
+
+// Abre el menú lateral. El punto avisa que alguien quiere seguirte.
+export const botonMenu = () => `
+  <button class="abrir-menu" id="abrir-menu" aria-label="Abrir el menú${solicitudes() ? ', tienes solicitudes' : ''}" aria-controls="cajon" aria-expanded="false">${
+    datos.esDemo ? icono('M4 6h16M4 12h16M4 18h16') : avatar(miNombre())}${solicitudes() ? '<i></i>' : ''}</button>`;
 
 // El botón ⋮ con lo que se puede hacer.
 export const masOpciones = (id, etiqueta, botones) => `
@@ -106,10 +130,11 @@ export const masOpciones = (id, etiqueta, botones) => `
 export const barra = (titulo, activo, botones = '') => `
   <nav class="menu">
     <img src="img/icono-192.png" alt="Team Grizzly" width="112" height="112">
-    ${paginas.map(([ruta, t, trazo]) => `<a href="#/${ruta}" ${ruta === activo ? 'aria-current="page"' : ''}>${icono(trazo)}${t}</a>`).join('')}
+    ${enlaces([...paginas, ...(datos.esDemo ? [] : personales)], activo)}
     ${datos.esDemo ? `<a href="#/">${salida}Volver</a>` : `<button data-accion="salir">${salida}Salir</button>`}
   </nav>
   <header class="barra">
+    ${botonMenu()}
     <h1>${texto(titulo)}</h1>
     ${botones}
     ${estadoNube()}

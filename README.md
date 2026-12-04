@@ -15,7 +15,7 @@ Después entra a http://localhost:8791. «Ver una demostración» usa personas f
 ## Conectarla a tu propia base de datos
 
 1. Crea un proyecto en [Supabase](https://supabase.com).
-2. En el SQL Editor ejecuta, en este orden y una vez cada uno, `supabase/esquema.sql`, `supabase/funciones.sql`, `supabase/respaldo.sql`, `supabase/recuperar.sql`, `supabase/historial.sql` y `supabase/ejercicios.sql`.
+2. En el SQL Editor ejecuta, en este orden y una vez cada uno, `supabase/esquema.sql`, `supabase/funciones.sql`, `supabase/respaldo.sql`, `supabase/recuperar.sql`, `supabase/historial.sql`, `supabase/ejercicios.sql` y `supabase/personal.sql`.
 3. Pon la dirección del proyecto y su clave pública (`publishable`) en `js/config.js`.
 4. Crea la invitación del entrenador en el SQL Editor y abre `#/invitacion/<codigo>` con el código que devuelve:
 
@@ -54,6 +54,8 @@ Necesitan internet, porque descargan una base de datos que corre dentro del nave
 | Archivo | Para qué sirve |
 |---|---|
 | `js/alumno.js` | La rutina del alumno y su entrenamiento |
+| `js/cajon.js` | El menú lateral que sigue el dedo |
+| `js/perfil.js` | Perfil, semana de lunes a domingo y amigos |
 | `js/entrenador.js` | Revisión de sesiones |
 | `js/fichas.js` | Alumnos y sus semanas |
 | `js/programar.js` | Editor de un día y biblioteca de ejercicios |

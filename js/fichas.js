@@ -1,6 +1,8 @@
 // Los alumnos y sus semanas.
 import { acciones, datos, sincronizar } from './almacen.js';
+import { edad } from './calculo.js';
 import { rpc } from './nube.js';
+import { listaSemana } from './perfil.js';
 import { seccionRespaldo } from './respaldo.js';
 import { barra, fechaLarga, texto } from './util.js';
 
@@ -70,6 +72,20 @@ function carpeta(dias, abierta) {
     </div>`;
 }
 
+// Lo que el alumno pone en su perfil.
+function personal(id) {
+  const x = datos.personal.alumnos[id];
+  return x ? `
+    <section>
+      <h2>Su perfil</h2>
+      ${x.apodo ? `<p>Nickname: <b>${texto(x.apodo)}</b></p>` : ''}
+      <p>Racha: <b>${x.racha} ${x.racha === 1 ? 'día' : 'días'}</b></p>
+      ${x.nacimiento ? `<p>Edad: <b>${edad(x.nacimiento)} años</b></p>` : ''}
+      ${x.sexo ? `<p>Sexo: <b>${x.sexo}</b></p>` : ''}
+      ${x.semana.some((hacer) => hacer.length) ? `<details data-semana="semana de ${id}"><summary>Su semana</summary>${listaSemana(x.semana)}</details>` : ''}
+    </section>` : '';
+}
+
 const respuestas = ({ respuestas: r }) => (r === undefined ? '' : `
   <section>
     <h2>Sobre su entrenamiento</h2>
@@ -102,6 +118,7 @@ export function vistaFicha(alumnoId) {
           <a class="secundario" href="#/excel/${alumnoId}">Descargar o subir Excel</a>${claveOlvidada(alumno)}`}
         </section>
         ${respuestas(alumno)}
+        ${personal(alumnoId)}
       </aside>
     </main>`;
 }

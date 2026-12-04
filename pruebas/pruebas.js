@@ -90,6 +90,8 @@ igual('El tiempo cuenta las reps y el descanso, aunque no esté programado', [
 igual('Solo avisa cuando la mejor serie mejoró', [[[100, 5], [105, 5]], [[100, 5], [100, 6]], [[100, 5], [110, 3]], [[100, 5], [90, 8]], [[100, 5], [100, 5]]]
   .map((par) => c.mejora(...par.map(([kg, reps]) => [{ kg, reps, tipo: 'normal' }, { kg: 200, reps: 9, tipo: 'calentamiento' }]).reverse())), [{ kg: 5 }, { reps: 1 }, null, null, null]);
 
+igual('La edad cambia el día del cumpleaños', ['2000-12-04', '2000-12-05', '2000-01-31', '2001-11-01'].map((f) => c.edad(f, new Date(2026, 11, 4))), [26, 25, 26, 25]);
+
 // ---------- Excel ----------
 
 const ida = (filas) => c.juntarSeries(c.escribirSeries({ ...filas, escala: 'rpe' }));
@@ -231,6 +233,52 @@ async function permisos() {
   igual('B no ve ni cambia las respuestas de A', [
     await como(B, 'select * from respuestas'), await como(B, 'update respuestas set dias = 1'), await como(B, `insert into respuestas values ('${A}', '', '', 1, '')`)], [0, 0, 'rechazado']);
 
+  // ---------- Perfil, semana y amigos ----------
+
+  const personal = async (quien) => (await comoPersona(db, quien, `select personal('{}') as r`)).rows[0].r;
+  const pedir = (quien, funcion, p) => comoPersona(db, quien, `select ${funcion}($1::jsonb)`, [JSON.stringify(p)]).then(() => 'listo', (e) => e.message);
+  const perfil = (apodo) => ({ apodo, nacimiento: '2000-05-20', sexo: 'Mujer' });
+  await db.exec(`update auth.users set email = id || '@ejemplo.cl'`);
+  igual('Para seguir a alguien hay que tener nickname', await pedir(A, 'seguir', { apodo: 'Puma' }), 'Primero elige tu nickname, para que sepan quién eres.');
+  igual('Un nickname es de una sola persona y no lleva espacios', [
+    await pedir(A, 'guardar_personal', perfil('Oso')), await pedir(B, 'guardar_personal', perfil('oSO')),
+    await pedir(B, 'guardar_personal', perfil('el puma')), await pedir(B, 'guardar_personal', perfil('Puma')),
+  ], ['listo', 'Ese nickname ya está ocupado. Prueba con otro.', 'El nickname lleva de 3 a 20 letras o números, sin espacios.', 'listo']);
+  await pedir(B, 'guardar_semana', { dia: 1, hacer: ['Pecho'] });
+  await pedir(B, 'guardar_semana', { dia: 1, hacer: ['Espalda', 'Bíceps'] });
+  igual('Cada persona recibe su correo, sus datos y su semana', [(await personal(B)).yo.correo, (await personal(B)).yo.nacimiento, (await personal(B)).yo.semana],
+    [`${B}@ejemplo.cl`, '2000-05-20', [['Espalda', 'Bíceps'], [], [], [], [], [], []]]);
+
+  igual('Solo se encuentra a alguien por su nickname exacto', [await pedir(A, 'seguir', { apodo: 'Pum' }), await pedir(A, 'seguir', { apodo: 'puma' })],
+    ['Nadie usa ese nickname. Revisa que esté igual.', 'listo']);
+  const campos = async () => (await personal(A)).sigo.map((x) => Object.keys(x).sort());
+  igual('Mientras no lo acepten, A ve solo el nickname de B', [await campos(), (await personal(B)).seguidores.map((x) => [x.apodo, x.aceptado])],
+    [[['aceptado', 'apodo', 'id']], [['Oso', false]]]);
+  igual('A no puede aceptarse a nombre de B', [
+    await pedir(A, 'aceptar', { seguidor: A }), await como(A, 'update seguidos set aceptado = true'), await campos(),
+    await como(A, `insert into seguidos values ('${A}', '${COACH}', true)`), await como(A, `update seguidos set seguidor = '${B}'`),
+  ], ['listo', 0, [['aceptado', 'apodo', 'id']], 'rechazado', 'rechazado']);
+  await pedir(B, 'aceptar', { seguidor: A });
+  igual('Cuando lo aceptan, A ve el nickname, la racha y la semana de B, y nada más', [await campos(), (await personal(A)).sigo[0].semana[0]],
+    [[['aceptado', 'apodo', 'id', 'racha', 'semana']], ['Espalda', 'Bíceps']]);
+  igual('A no lee por otro lado los datos de B', [
+    await como(A, 'select * from datos_personales'), await como(A, 'select * from semana_propia'), (await personal(A)).alumnos,
+    (await comoPersona(db, A, `select tarjeta('${B}') as r`)).rows[0].r.apodo, await como(A, `update datos_personales set apodo = null where persona_id = '${B}'`),
+  ], [1, 0, {}, null, 0]);
+  igual('El entrenador recibe el perfil de sus alumnos', Object.values((await personal(COACH)).alumnos).map((x) => [x.apodo, x.sexo]).sort(), [['Oso', 'Mujer'], ['Puma', 'Mujer']]);
+  await pedir(B, 'dejar', { seguidor: A });
+  igual('B puede quitar a A, y A puede volver a pedirlo', [await campos(), await pedir(A, 'seguir', { apodo: 'Puma' }), await campos()], [[], 'listo', [['aceptado', 'apodo', 'id']]]);
+  igual('Sin iniciar sesión no se ve ningún perfil', await como(null, `select personal('{}')`), 'rechazado');
+
+  const racha = async (...hace) => {
+    await db.exec(`delete from series where sesion_id = '${id('41')}'`);
+    for (const [i, n] of hace.entries()) {
+      await db.exec(`insert into series values ('${id('41')}', '${id('31')}', ${i + 1}, '${id('01')}', 100, 3, 8, now() - interval '${n} days')`);
+    }
+    return (await personal(A)).yo.racha;
+  };
+  igual('La racha aguanta 3 días sin entrenar y se corta al cuarto', [await racha(), await racha(0), await racha(0, 0, 1, 5), await racha(0, 1, 6), await racha(4, 5), await racha(5, 6)], [0, 1, 3, 2, 2, 0]);
+
   const historial = async (quien, de) => (await comoPersona(db, quien, `select historial('{"alumnoId":"${de}"}') as r`)).rows[0].r;
   await db.exec(`update series set guardada_en = now() - interval '200 days' where sesion_id = '${id('41')}'`);
   igual('El historial llega más atrás que las 12 semanas de la copia', [
@@ -261,7 +309,8 @@ async function permisos() {
   const respaldar = async (quien) => (await comoPersona(db, quien, `select respaldo('{}') as r`)).rows[0].r;
   const restaurar = async (base, quien, copia) => (await comoPersona(base, quien, 'select restaurar($1::jsonb) as n', [JSON.stringify(copia)])).rows[0].n;
   const contar = async (base) => (await base.query(`select (select count(*)::int from dias) as dias, (select count(*)::int from series) as series,
-    (select count(*)::int from ejercicios) as ejercicios, (select count(*)::int from notas_privadas) as notas, (select count(*)::int from respuestas) as respuestas`)).rows[0];
+    (select count(*)::int from ejercicios) as ejercicios, (select count(*)::int from notas_privadas) as notas, (select count(*)::int from respuestas) as respuestas,
+    (select count(*)::int from datos_personales) as personales, (select count(*)::int from semana_propia) as semanas, (select count(*)::int from seguidos) as seguidos`)).rows[0];
   const copia = await respaldar(COACH);
   const completo = await contar(db);
 
@@ -274,7 +323,7 @@ async function permisos() {
   igual('Un alumno no puede cargar un respaldo', await restaurar(db, B, { ...copia, ejercicios: [{ id: id('66'), nombre: 'Colado', grupo: 'X', paso_kg: 1 }] }).catch(() => 'rechazado'), 'rechazado');
 
   const antigua = structuredClone(copia);
-  delete antigua.respuestas;
+  for (const t of ['respuestas', 'datos_personales', 'semana_propia', 'seguidos']) delete antigua[t];
   for (const d of antigua.dias) { delete d.orden; d.fecha = '2026-01-11'; }
   for (const e of antigua.ejercicios) for (const campo of ['medida', 'equipo', 'otros', 'dibujo', 'archivado']) delete e[campo];
   for (const p of antigua.prescripciones) { delete p.descanso; delete p.tipos; }

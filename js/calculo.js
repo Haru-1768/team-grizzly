@@ -140,6 +140,12 @@ export function ordenPara(dias, { bloque, semana }, numeroDia) {
 }
 
 const formato = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 2 });
+// Años cumplidos de alguien que nació el «2001-12-31».
+export function edad(nacimiento, hoy = new Date()) {
+  const [a, m, d] = nacimiento.split('-').map(Number);
+  return hoy.getFullYear() - a - (hoy.getMonth() + 1 < m || (hoy.getMonth() + 1 === m && hoy.getDate() < d));
+}
+
 export const numero = (n) => formato.format(n);
 
 // Acepta coma o punto: «7,5» y «7.5» son lo mismo.

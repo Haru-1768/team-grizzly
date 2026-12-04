@@ -6,7 +6,8 @@ import { rpc, usuarioId } from './nube.js';
 
 const MODO_DEMO = 'grizzly-modo-demo';
 const vacio = () => ({ cola: {}, borradores: {}, cambios: {}, tiempos: {} });
-const sinDatos = () => ({ yo: null, alumnos: [], marcas: [], invitaciones: [], ejercicios: {}, dias: [], sesiones: {}, series: {} });
+const sinDatos = () => ({ yo: null, alumnos: [], marcas: [], invitaciones: [], ejercicios: {}, dias: [], sesiones: {}, series: {},
+  personal: { yo: { racha: 0, semana: Array.from({ length: 7 }, () => []) }, sigo: [], seguidores: [], alumnos: {} } });
 
 let quien = null; // 'demo', el id de la persona, o null si nadie ha entrado
 let estado = vacio(); // lo de este dispositivo: cambios sin subir y lo que está a medio escribir
@@ -63,6 +64,7 @@ const tipos = {
     llave: 'respuestas', nube: 'guardar_respuestas',
     local: (d) => { base.alumnos = base.alumnos.map((a) => (a.id === quien ? { ...a, respuestas: d } : a)); },
   },
+  semana: { llave: 'semana', nube: 'guardar_semana', local: (d) => { base.personal.yo.semana[d.dia - 1] = d.hacer; } },
   revision: { llave: 'revision', nube: 'guardar_revision', local: (d) => { base.sesiones[d.diaId] = { ...base.sesiones[d.diaId], revisada: true }; } },
   ejercicio: { llave: 'ejercicio', nube: 'guardar_ejercicio', local: (d) => { base.ejercicios[d.id] = d; } },
   dia: { llave: 'dia', nube: 'guardar_dia', local: (d) => { base.dias = [...base.dias.filter((x) => x.id !== d.id), d]; } },
@@ -70,7 +72,7 @@ const tipos = {
   marca: { llave: 'marca', nube: 'guardar_marca', local: (d) => { base.marcas = [...base.marcas.filter((x) => x.id !== d.id), d]; } },
   borrarMarca: { llave: 'marca', nube: 'borrar_marca', local: (d) => { base.marcas = base.marcas.filter((x) => x.id !== d.id); } },
 };
-const delAlumno = ['serie', 'borrarSerie', 'sesion', 'respuestas'];
+const delAlumno = ['serie', 'borrarSerie', 'sesion', 'respuestas', 'semana'];
 let espera;
 
 function cambiar(tipo, id, valores) {
@@ -85,7 +87,7 @@ function cambiar(tipo, id, valores) {
 }
 
 function reconstruir() {
-  base = quien === 'demo' ? crearDemo() : { ...sinDatos(), ...structuredClone(copia) };
+  base = { ...sinDatos(), ...(quien === 'demo' ? crearDemo() : structuredClone(copia)) };
   for (const c of Object.values(estado.cola)) tipos[c.tipo].local(c.datos);
 }
 
@@ -116,9 +118,9 @@ export async function sincronizar() {
       if (estado.cola[llave] === cambio) delete estado.cola[llave];
       escribir();
     }
-    const nueva = await rpc('leer_todo');
+    const [todo, personal] = await Promise.all([rpc('leer_todo'), rpc('personal')]);
     if (quien !== deQuien) return;
-    copia = nueva;
+    copia = { ...todo, personal };
     escribir(`${clave()}-copia`, copia);
     reconstruir();
     problema = rechazo;
@@ -142,6 +144,8 @@ export const datos = {
   get esDemo() { return quien === 'demo'; },
   get yo() { return base.yo; },
   get alumnos() { return base.alumnos; },
+  // Su perfil, su semana y sus amigos. El entrenador recibe además lo de sus alumnos.
+  get personal() { return base.personal; },
   get invitaciones() { return base.invitaciones; },
   get ejercicios() { return base.ejercicios; },
   // Registros que todavía no llegan a la nube, y por qué.
@@ -273,6 +277,8 @@ export const acciones = {
   },
   guardarSesion: (diaId, valores) => cambiar('sesion', diaId, { diaId, ...valores }),
   guardarRespuestas: (r) => cambiar('respuestas', quien, r),
+  // El lunes es el 0.
+  guardarSemana: (dia, hacer) => cambiar('semana', dia, { dia: dia + 1, hacer }),
   marcarRevisada: (diaId) => cambiar('revision', diaId, { diaId }),
   guardarEjercicio: (e) => cambiar('ejercicio', e.id, e),
   guardarDia: (d) => cambiar('dia', d.id, d),

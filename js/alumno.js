@@ -3,7 +3,7 @@ import { acciones, claveSerie, datos, desde } from './almacen.js';
 import { deTrabajo, esfuerzoObjetivo, leerNumero, mejora, numero, pedido, sugerirCarga, tiempoEstimado, tipoSerie } from './calculo.js';
 import { descansar } from './descanso.js';
 import { CREDITOS, miniatura, resumen as musculosDelDia } from './figuras.js';
-import { conEsfuerzo, duracion, estadoNube, fechaCorta, icono, indicacion, minutos, nombreSerie, nombreUnidad, rango, resultado, texto } from './util.js';
+import { botonMenu, conEsfuerzo, duracion, estadoNube, fechaCorta, icono, indicacion, minutos, nombreSerie, nombreUnidad, rango, resultado, texto } from './util.js';
 
 // Qué está abierto en pantalla. Lo registrado vive en el almacén, no aquí.
 const abierto = { ejercicio: {}, serie: null, terminando: false };
@@ -43,10 +43,9 @@ export function vistaRutina(alumnoId) {
     }).join('')}</ol>`;
   const otra = (titulo, semana) => (semana ? `
     <details data-semana="${titulo}"><summary>${titulo}</summary><p>${texto(semana[0].bloque)}, semana ${semana[0].semana}</p>${lista(semana)}</details>` : '');
-  const logo = '<img src="img/icono-192.png" alt="" width="44" height="44">';
   return `
     <header class="cabecera">
-      ${datos.esDemo ? `<a href="#/" aria-label="Salir">${logo}</a>` : logo}
+      ${datos.esDemo ? '<a href="#/" aria-label="Salir"><img src="img/icono-192.png" alt="" width="44" height="44"></a>' : botonMenu()}
       <div>
         <h1>Tu rutina</h1>
         ${dias.length ? `<p>${texto(dias[0].bloque)}, semana ${dias[0].semana}</p>` : ''}
@@ -62,10 +61,7 @@ export function vistaRutina(alumnoId) {
       ${lista(dias)}
       ${otra('Semana siguiente', semanas[actual + 1])}
       ${otra('Semana anterior', semanas[actual - 1])}
-      <section>
-        ${datos.esDemo ? '' : '<a class="enlace" href="#/datos">Mis datos</a><button class="enlace" data-accion="salir">Cerrar sesión</button>'}
-        ${CREDITOS}
-      </section>
+      ${CREDITOS}
     </main>`;
 }
 

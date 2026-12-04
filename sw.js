@@ -4,7 +4,7 @@ const ARCHIVOS = [
   './', 'css/estilos.css', 'manifest.webmanifest', 'img/icono-192.png',
   'js/app.js', 'js/almacen.js', 'js/calculo.js', 'js/datos-demo.js', 'js/alumno.js', 'js/entrenador.js', 'js/util.js',
   'js/config.js', 'js/nube.js', 'js/cuenta.js', 'js/programar.js', 'js/fichas.js', 'js/descanso.js', 'js/respaldo.js', 'js/historial.js', 'js/marcas.js', 'js/excel.js', 'js/xlsx.js',
-  'js/figuras.js', 'js/cuerpo.js',
+  'js/figuras.js', 'js/cuerpo.js', 'js/cajon.js', 'js/perfil.js',
 ];
 
 self.addEventListener('install', (e) => {

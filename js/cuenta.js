@@ -63,7 +63,7 @@ export const vistaRespuestas = ({ respuestas: r }) => `
       <label>¿En qué gimnasio entrenas? Si es en tu casa, escribe «en casa». <input name="gimnasio" maxlength="80" value="${texto(r?.gimnasio)}" required></label>
       <button class="principal">Guardar</button>
     </form>
-    ${r ? '<a href="#/">Volver</a>' : '<button class="enlace" data-accion="salir">Cerrar sesión</button>'}
+    ${r ? '<a href="#/perfil">Volver</a>' : '<button class="enlace" data-accion="salir">Cerrar sesión</button>'}
   </main>`;
 
 const mensajes = {
@@ -97,7 +97,7 @@ export const accionesCuenta = {
   },
   responder(_, f) {
     const { dias, gimnasio, ...otras } = Object.fromEntries(new FormData(f));
-    location.hash = '#/';
+    location.hash = location.hash === '#/datos' ? '#/perfil' : '#/';
     setTimeout(() => scrollTo(0, 0));
     return acciones.guardarRespuestas({ ...otras, dias: Number(dias), gimnasio: gimnasio.trim() }) && { aviso: 'Respuestas guardadas.' };
   },
