@@ -39,9 +39,21 @@ $$;
 
 -- ---------- Leer ----------
 
--- Todo lo que la persona puede ver. Trae 12 semanas de historial; lo anterior sigue guardado.
+-- Todo lo que la persona puede ver. Deja fuera las semanas que entrenó hace más de 12; siguen guardadas.
 create function leer_todo(p jsonb) returns jsonb
 language sql stable set search_path = '' as $$
+  with sesiones as (
+    select s.*, coalesce((select min(y.guardada_en) from public.series y where y.sesion_id = s.id), s.terminada_en) as inicio
+    from public.sesiones s
+  ), semanas as (
+    select d.bloque_id, d.semana, max(s.inicio) as ultima
+    from public.dias d join sesiones s on s.dia_id = d.id group by d.bloque_id, d.semana
+  ), dias as (
+    select d.*, b.alumno_id, b.nombre as bloque
+    from public.dias d join public.bloques b on b.id = d.bloque_id
+    left join semanas x on x.bloque_id = d.bloque_id and x.semana = d.semana
+    where b.alumno_id is not null and (x.ultima is null or x.ultima > now() - interval '84 days')
+  )
   select jsonb_build_object(
     'yo', (select jsonb_build_object('id', f.id, 'nombre', f.nombre, 'rol', f.rol) from public.perfiles f where f.id = auth.uid()),
     'alumnos', (
@@ -65,7 +77,9 @@ language sql stable set search_path = '' as $$
       from public.ejercicios e),
     'dias', (
       select coalesce(jsonb_agg(jsonb_build_object(
-        'id', d.id, 'alumnoId', b.alumno_id, 'bloque', b.nombre, 'semana', d.semana, 'foco', d.foco, 'fecha', d.fecha,
+        'id', d.id, 'alumnoId', d.alumno_id, 'bloque', d.bloque, 'semana', d.semana, 'foco', d.foco,
+        'orden', coalesce(d.orden, d.fecha - date '2026-01-01', 0),
+        'fecha', coalesce(d.fecha, current_date + 365), -- la piden las versiones antiguas de la app
         'prescripciones', (
           select coalesce(jsonb_agg(jsonb_build_object(
             'id', x.id, 'seccion', x.seccion, 'tipo', x.tipo, 'ejercicioId', x.ejercicio_id, 'series', x.series,
@@ -75,15 +89,13 @@ language sql stable set search_path = '' as $$
           ) order by x.orden), '[]')
           from public.prescripciones x where x.dia_id = d.id)
       )), '[]')
-      from public.dias d join public.bloques b on b.id = d.bloque_id
-      where b.alumno_id is not null and d.fecha > current_date - 84),
+      from dias d),
     'sesiones', (
       select coalesce(jsonb_object_agg(s.dia_id, jsonb_build_object(
-        'nota', s.nota, 'terminada', s.terminada_en is not null,
+        'nota', s.nota, 'terminada', s.terminada_en is not null, 'inicio', s.inicio,
         'revisada', coalesce(r.revisada_en >= s.terminada_en, false))), '{}')
-      from public.sesiones s join public.dias d on d.id = s.dia_id
-      left join public.revisiones r on r.sesion_id = s.id
-      where d.fecha > current_date - 84),
+      from sesiones s join dias d on d.id = s.dia_id
+      left join public.revisiones r on r.sesion_id = s.id),
     'series', (
       select coalesce(jsonb_object_agg(s.dia_id || '|' || y.prescripcion_id || '|' || y.numero, jsonb_build_object(
         'diaId', s.dia_id, 'prescripcionId', y.prescripcion_id, 'numero', y.numero, 'ejercicioId', y.ejercicio_id,
@@ -92,13 +104,13 @@ language sql stable set search_path = '' as $$
       from public.series y
       join public.sesiones s on s.id = y.sesion_id
       join public.prescripciones x on x.id = y.prescripcion_id
-      join public.dias d on d.id = s.dia_id
-      where d.fecha > current_date - 84)
+      join dias d on d.id = s.dia_id)
   )
 $$;
 
 -- ---------- Guardar: lo que hace el alumno ----------
 
+-- «hora» es cuándo se hizo, que puede ser antes de subirla: al entrenar sin señal llega después.
 create function guardar_serie(p jsonb) returns void
 language plpgsql set search_path = '' as $$
 declare sesion uuid;
@@ -106,9 +118,9 @@ begin
   insert into public.sesiones (alumno_id, dia_id) values (auth.uid(), (p ->> 'diaId')::uuid)
   on conflict (alumno_id, dia_id) do nothing;
   select id into sesion from public.sesiones where alumno_id = auth.uid() and dia_id = (p ->> 'diaId')::uuid;
-  insert into public.series (sesion_id, prescripcion_id, numero, ejercicio_id, kg, reps, esfuerzo)
+  insert into public.series (sesion_id, prescripcion_id, numero, ejercicio_id, kg, reps, esfuerzo, guardada_en)
   values (sesion, (p ->> 'prescripcionId')::uuid, (p ->> 'numero')::int, (p ->> 'ejercicioId')::uuid,
-    (p ->> 'kg')::numeric, (p ->> 'reps')::int, (p ->> 'esfuerzo')::numeric)
+    (p ->> 'kg')::numeric, (p ->> 'reps')::int, (p ->> 'esfuerzo')::numeric, least(now(), to_timestamp((p ->> 'hora')::numeric / 1000)))
   on conflict (sesion_id, prescripcion_id, numero) do update
     set ejercicio_id = excluded.ejercicio_id, kg = excluded.kg, reps = excluded.reps, esfuerzo = excluded.esfuerzo;
 end $$;
@@ -180,10 +192,10 @@ begin
     insert into public.bloques (alumno_id, nombre, publicado) values (alumno, p ->> 'bloque', true) returning id into bloque;
   end if;
 
-  insert into public.dias (id, bloque_id, semana, foco, fecha)
-  values (d, bloque, (p ->> 'semana')::int, p ->> 'foco', (p ->> 'fecha')::date)
+  insert into public.dias (id, bloque_id, semana, foco, orden)
+  values (d, bloque, (p ->> 'semana')::int, p ->> 'foco', coalesce((p ->> 'orden')::numeric, (p ->> 'fecha')::date - date '2026-01-01'))
   on conflict (id) do update
-    set bloque_id = excluded.bloque_id, semana = excluded.semana, foco = excluded.foco, fecha = excluded.fecha;
+    set bloque_id = excluded.bloque_id, semana = excluded.semana, foco = excluded.foco, orden = excluded.orden;
 
   -- Las filas conservan su identificador: si el alumno ya tenía abierto el día, lo que registre sigue calzando.
   for f in select * from jsonb_array_elements(p -> 'prescripciones') loop

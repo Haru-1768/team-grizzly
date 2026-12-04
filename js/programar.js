@@ -1,8 +1,8 @@
 // El editor de un día y la biblioteca de ejercicios.
 import { acciones, datos } from './almacen.js';
-import { escribirSeries, heredado, leerNumero, leerSeries, llevaEsfuerzo, numero } from './calculo.js';
+import { escribirSeries, heredado, leerNumero, leerSeries, llevaEsfuerzo, numero, ordenPara } from './calculo.js';
 import { CREDITOS, DIBUJADOS, dibujo, imagen, miniatura, resumen, sinTildes } from './figuras.js';
-import { barra, isoLocal, masOpciones, minutos, texto, TIPOS } from './util.js';
+import { barra, masOpciones, minutos, texto, TIPOS } from './util.js';
 
 const nuevoId = () => crypto.randomUUID();
 const opcion = (valor, nombre, elegido) => `<option value="${texto(valor)}" ${valor === elegido ? 'selected' : ''}>${texto(nombre)}</option>`;
@@ -29,7 +29,7 @@ function abrirEdicion(ruta, id) {
   const ultimo = datos.diasDe(dia?.alumnoId ?? id).at(-1);
   edicion = {
     de: `${ruta}/${id}`, id: dia?.id ?? nuevoId(), alumnoId: dia?.alumnoId ?? id, existe: Boolean(dia),
-    foco: dia?.foco ?? '', fecha: isoLocal(dia?.fecha ?? new Date()),
+    foco: dia?.foco ?? '', numero: String(dia ? datos.numeroDia(dia) : ultimo ? datos.numeroDia(ultimo) + 1 : 1),
     bloque: dia?.bloque ?? ultimo?.bloque ?? 'Bloque 1', semana: String(dia?.semana ?? ultimo?.semana ?? 1),
     filas: dia ? dia.prescripciones.map(aFila) : [],
     cambiar: '', // la tarjeta a la que se le está cambiando el ejercicio
@@ -50,7 +50,7 @@ export function vistaEditar(ruta, id) {
       <button class="principal" data-accion="guardarDia">Guardar día</button>`)}
     <main class="panel dos editor">
       <div class="columna">
-        <section class="linea">${general('foco', 'Nombre del día')}${general('fecha', 'Fecha', 'date')}${general('bloque', 'Bloque')}${general('semana', 'Semana', 'number')}</section>
+        <section class="linea">${general('foco', 'Nombre del día')}${general('bloque', 'Bloque')}${general('semana', 'Semana', 'number')}${general('numero', 'Día', 'number')}</section>
         ${e.filas.map((f, i) => tarjeta(f, i, e.filas.length)).join('') || '<section><p>Toca un ejercicio de la biblioteca para agregarlo.</p></section>'}
         <datalist id="lista-secciones"><option value="Fuerza"><option value="Complementario"><option value="Hipertrofia"></datalist>
         ${e.filas.length ? `<p>Una casilla vacía vale lo mismo que la de arriba. En reps puedes poner <b>5</b>, <b>12-15</b> o <b>40 s</b>.
@@ -266,9 +266,11 @@ export const accionesProgramar = {
     const e = edicion;
     const prescripciones = [];
     const semana = leerNumero(e.semana);
-    if (!e.foco.trim()) return 'Ponle un nombre al día, por ejemplo «Lunes SBD».';
-    if (!e.fecha) return 'Elige la fecha.';
+    const numeroDia = leerNumero(e.numero);
+    const bloque = e.bloque.trim() || 'Bloque 1';
+    if (!e.foco.trim()) return 'Ponle un nombre al día, por ejemplo «Upper».';
     if (!Number.isInteger(semana) || semana < 1) return 'Escribe el número de semana.';
+    if (!Number.isInteger(numeroDia) || numeroDia < 1) return 'Escribe qué día de la semana es: 1 para el primero, 2 para el segundo.';
     if (!e.filas.length) return 'Agrega al menos un ejercicio.';
     try {
       for (const f of e.filas) prescripciones.push(interpretar(f, prescripciones));
@@ -276,7 +278,8 @@ export const accionesProgramar = {
       return error.message;
     }
     const guardado = acciones.guardarDia({
-      id: e.id, alumnoId: e.alumnoId, bloque: e.bloque.trim() || 'Bloque 1', semana, foco: e.foco.trim(), fecha: e.fecha, prescripciones,
+      id: e.id, alumnoId: e.alumnoId, bloque, semana, foco: e.foco.trim(), prescripciones,
+      orden: ordenPara(datos.diasDe(e.alumnoId).filter((d) => d.id !== e.id), { bloque, semana }, numeroDia),
     });
     if (!guardado) return false;
     edicion = null;
@@ -307,11 +310,11 @@ export const accionesProgramar = {
   },
   borrarEjercicio({ id }) {
     const e = { ...datos.ejercicios[id], id };
-    const hoy = new Date().setHours(0, 0, 0, 0);
-    const dias = datos.alumnos.flatMap((a) => datos.diasDe(a.id)).filter((d) => d.fecha >= hoy && d.prescripciones.some((p) => p.ejercicioId === id)).length;
+    const dias = datos.alumnos.flatMap((a) => datos.diasDe(a.id))
+      .filter((d) => d.prescripciones.some((p) => p.ejercicioId === id) && datos.sesion(d.id).estado === 'pendiente').length;
     location.hash = '#/ejercicios';
     return acciones.guardarEjercicio({ ...e, archivado: true }) && {
-      aviso: `Eliminaste ${e.nombre} de la biblioteca.${dias ? ` Sigue en ${dias} ${dias === 1 ? 'día programado' : 'días programados'}.` : ''}`,
+      aviso: `Eliminaste ${e.nombre} de la biblioteca.${dias ? ` Sigue en ${dias} ${dias === 1 ? 'día pendiente' : 'días pendientes'}.` : ''}`,
       deshacer: () => acciones.guardarEjercicio(e),
     };
   },

@@ -98,7 +98,8 @@ create table dias (
   bloque_id uuid not null references bloques (id) on delete cascade,
   semana int not null check (semana > 0),
   foco text not null,
-  fecha date
+  fecha date, -- solo la tienen los días antiguos
+  orden numeric -- su lugar en la rutina; si está vacío, lo da la fecha
 );
 
 create table prescripciones (

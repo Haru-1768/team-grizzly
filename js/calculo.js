@@ -122,6 +122,23 @@ export function desvios(prescripcion, serie) {
   return avisos;
 }
 
+// Qué semana le toca al alumno, según cómo están sus días: la más avanzada que ya empezó, o la siguiente si esa está completa.
+export function semanaActual(semanas) {
+  const empezada = semanas.findLastIndex((dias) => dias.some((estado) => estado !== 'pendiente'));
+  if (empezada < 0) return 0;
+  const completa = semanas[empezada].every((estado) => estado === 'terminada');
+  return completa && empezada < semanas.length - 1 ? empezada + 1 : empezada;
+}
+
+// El «orden» que deja un día en cierto número de su semana sin tocar los demás, que son «dias» y vienen ordenados.
+export function ordenPara(dias, { bloque, semana }, numeroDia) {
+  const suya = dias.filter((d) => d.bloque === bloque && d.semana === semana);
+  const anterior = suya[numeroDia - 2] ?? suya.at(-1) ?? dias.findLast((d) => d.bloque === bloque && d.semana < semana) ?? dias.at(-1);
+  const i = numeroDia === 1 && suya.length ? dias.indexOf(suya[0]) : dias.indexOf(anterior) + 1;
+  if (!dias[i]) return (dias.at(-1)?.orden ?? 0) + 1;
+  return i ? (dias[i - 1].orden + dias[i].orden) / 2 : dias[i].orden - 1;
+}
+
 const formato = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 2 });
 export const numero = (n) => formato.format(n);
 

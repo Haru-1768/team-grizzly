@@ -3,8 +3,7 @@ import { texto } from './util.js';
 
 const DIA = 24 * 3600 * 1000;
 const INICIO = Date.UTC(1899, 11, 30); // Excel guarda las fechas como días desde aquí
-export const aFechaExcel = (f) => Math.round((Date.UTC(f.getFullYear(), f.getMonth(), f.getDate()) - INICIO) / DIA);
-export const deFechaExcel = (n) => new Date(INICIO + Math.floor(n) * DIA).toISOString().slice(0, 10);
+const aFechaExcel = (f) => Math.round((Date.UTC(f.getFullYear(), f.getMonth(), f.getDate()) - INICIO) / DIA);
 
 // ---------- Escribir ----------
 

@@ -53,7 +53,7 @@ Necesitan internet, porque descargan una base de datos que corre dentro del nave
 
 | Archivo | Para qué sirve |
 |---|---|
-| `js/alumno.js` | «Mi entrenamiento de hoy» |
+| `js/alumno.js` | La rutina del alumno y su entrenamiento |
 | `js/entrenador.js` | Revisión de sesiones |
 | `js/fichas.js` | Alumnos y sus semanas |
 | `js/programar.js` | Editor de un día y biblioteca de ejercicios |

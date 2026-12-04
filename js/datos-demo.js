@@ -52,20 +52,34 @@ const torsoCamila = (d) => [
   p(`${d}-3`, 'Hipertrofia', 'lateral', 3, [12, 15], { escala: 'rir', esfuerzo: [2], nota: 'Sube con el codo, sin balancear el torso.' }),
 ];
 
+const hombroCamila = (d) => [
+  p(`${d}-1`, 'Hipertrofia', 'lateralPolea', 4, [12, 15], { escala: 'rir', esfuerzo: [1] }),
+  p(`${d}-2`, 'Hipertrofia', 'jalon', 4, [10, 12], { escala: 'rir', esfuerzo: [1] }),
+];
+
+const piernaCamila = (d) => [
+  p(`${d}-1`, 'Hipertrofia', 'lowbar', 3, [6, 8], { escala: 'rir', esfuerzo: [2] }),
+  p(`${d}-2`, 'Hipertrofia', 'extension', 4, [12, 15], { escala: 'rir', esfuerzo: [1] }),
+];
+
+const bancaTomas = (d) => [
+  p(`${d}-1`, 'Fuerza', 'banca', 4, [4, 4], { esfuerzo: [7] }),
+  p(`${d}-2`, 'Complementario', 'inclinado', 3, [10, 12], { escala: 'rir', esfuerzo: [2] }),
+  p(`${d}-3`, 'Complementario', 'lateral', 3, [12, 15], { escala: 'rir', esfuerzo: [1] }),
+];
+
+// En el orden en que los hace cada persona.
 const dias = [
-  { id: 't2', alumnoId: 'tomas', semana: 2, foco: 'Sentadilla y banca', fecha: fecha(-7), prescripciones: fuerzaTomas('t2') },
-  { id: 't3', alumnoId: 'tomas', semana: 3, foco: 'Sentadilla y banca', fecha: fecha(0), prescripciones: fuerzaTomas('t3') },
-  { id: 'c2', alumnoId: 'camila', semana: 2, foco: 'Torso', fecha: fecha(-7), prescripciones: torsoCamila('c2') },
+  { id: 't2', alumnoId: 'tomas', semana: 2, foco: 'Sentadilla y banca', prescripciones: fuerzaTomas('t2') },
+  { id: 't3', alumnoId: 'tomas', semana: 3, foco: 'Sentadilla y banca', prescripciones: fuerzaTomas('t3') },
+  { id: 't3b', alumnoId: 'tomas', semana: 3, foco: 'Banca', prescripciones: bancaTomas('t3b') },
+  { id: 'c2', alumnoId: 'camila', semana: 2, foco: 'Torso', prescripciones: torsoCamila('c2') },
+  { id: 'c3a', alumnoId: 'camila', semana: 3, foco: 'Hombro y espalda', prescripciones: hombroCamila('c3a') },
+  { id: 'c3', alumnoId: 'camila', semana: 3, foco: 'Torso', prescripciones: torsoCamila('c3') },
+  { id: 'c3b', alumnoId: 'camila', semana: 3, foco: 'Pierna', prescripciones: piernaCamila('c3b') },
+  { id: 'c4', alumnoId: 'camila', semana: 4, foco: 'Torso', prescripciones: torsoCamila('c4') },
   {
-    id: 'c3a', alumnoId: 'camila', semana: 3, foco: 'Hombro y espalda', fecha: fecha(-2),
-    prescripciones: [
-      p('c3a-1', 'Hipertrofia', 'lateralPolea', 4, [12, 15], { escala: 'rir', esfuerzo: [1] }),
-      p('c3a-2', 'Hipertrofia', 'jalon', 4, [10, 12], { escala: 'rir', esfuerzo: [1] }),
-    ],
-  },
-  { id: 'c3', alumnoId: 'camila', semana: 3, foco: 'Torso', fecha: fecha(0), prescripciones: torsoCamila('c3') },
-  {
-    id: 'd3', alumnoId: 'diego', semana: 3, foco: 'Banca', fecha: fecha(-2),
+    id: 'd3', alumnoId: 'diego', semana: 3, foco: 'Banca',
     prescripciones: [p('d3-1', 'Fuerza', 'banca', 3, [5, 5], { esfuerzo: [6, 7, 7.5] })],
   },
 ];
@@ -84,7 +98,7 @@ const registros = [
   ['c3a', 'c3a-2', [[45, 12, 2], [45, 12, 1], [45, 12, 1], [45, 10, 1]]],
 ];
 
-const terminadas = ['t2', 'c2', 'c3a'];
+const terminadas = { t2: fecha(-7), c2: fecha(-7), c3a: fecha(-2) };
 
 export function crearDemo() {
   const series = {};
@@ -99,7 +113,7 @@ export function crearDemo() {
   return {
     yo: null, alumnos, marcas, invitaciones: [], series,
     ejercicios: { ...ejercicios },
-    dias: dias.map((d) => ({ bloque: 'Bloque 1', ...d })),
-    sesiones: Object.fromEntries(terminadas.map((id) => [id, { terminada: true, revisada: true }])),
+    dias: dias.map((d, orden) => ({ bloque: 'Bloque 1', orden, ...d })),
+    sesiones: Object.fromEntries(Object.entries(terminadas).map(([id, inicio]) => [id, { terminada: true, revisada: true, inicio }])),
   };
 }

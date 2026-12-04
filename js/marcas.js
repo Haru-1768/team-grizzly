@@ -37,7 +37,7 @@ export function vistaMarcas(alumnoId) {
 
 function movimiento(alumnoId, ejercicioId, marcas) {
   const e = datos.ejercicios[ejercicioId];
-  const estimado = datos.maximoPrevio({ alumnoId, fecha: new Date().setHours(24) }, ejercicioId);
+  const estimado = datos.maximoPrevio(alumnoId, ejercicioId);
   return `
     <section class="tarjeta">
       <header>${miniatura(e)}<div><h2>${texto(e.nombre)}</h2>

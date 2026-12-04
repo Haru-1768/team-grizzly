@@ -87,7 +87,7 @@ export function estadoNube() {
   return `<p class="estado-nube" role="status">${texto(datos.problema)}${n ? ` ${n === 1 ? 'Hay 1 cambio guardado' : `Hay ${n} cambios guardados`} en este dispositivo, sin subir.` : ''}</p>`;
 }
 
-const icono = (trazo) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${trazo}"/></svg>`;
+export const icono = (trazo) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${trazo}"/></svg>`;
 const paginas = [
   ['entrenador', 'Sesiones', 'M6 4h12v17H6zM9 4V2.5h6V4M9 13l2 2 4-4'],
   ['alumnos', 'Alumnos', 'M12.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5c2 .8 3 2.6 3 5.5'],

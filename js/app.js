@@ -1,5 +1,5 @@
 import { abrir, acciones, alCambiar, datos } from './almacen.js';
-import { accionesAlumno, vistaAlumno } from './alumno.js';
+import { accionesAlumno, vistaDia, vistaRutina } from './alumno.js';
 import { accionesCuenta, vistaClave, vistaEntrar, vistaInvitacion, vistaRespuestas } from './cuenta.js';
 import { accionesEntrenador, vistaEntrenador } from './entrenador.js';
 import { accionesExcel, vistaExcel } from './excel.js';
@@ -19,7 +19,7 @@ const vistaDemo = () => `
     <h1>Demostración</h1>
     <p>Las personas son ficticias y lo que registres queda solo en este navegador.</p>
     <nav>
-      ${datos.alumnos.filter((a) => datos.hoy(a.id)).map((a) => `
+      ${datos.alumnos.map((a) => `
         <a href="#/alumno/${a.id}"><b>${texto(a.nombre)}</b> ${texto(a.disciplina)}</a>`).join('')}
       <a href="#/entrenador"><b>Entrenador</b> Revisar y programar</a>
     </nav>
@@ -50,18 +50,16 @@ function vista(ruta, id, otro) {
   if (ruta === 'clave') return vistaClave(id);
   if (!datos.quien) return vistaEntrar();
   if (datos.esDemo) {
-    const alumno = ruta === 'dia' ? datos.dia(id)?.alumnoId : ruta === 'alumno' && datos.alumno(id)?.id;
-    if (alumno) return vistaAlumno(alumno, ruta === 'dia' ? id : undefined);
+    if (ruta === 'dia' && datos.dia(id)) return vistaDia(datos.dia(id));
+    if (ruta === 'alumno' && datos.alumno(id)) return vistaRutina(id);
     return delEntrenador[ruta]?.(id, otro) || vistaDemo();
   }
   if (!datos.yo) return vistaCargando();
   if (datos.yo.rol === 'entrenador') return delEntrenador[ruta]?.(id, otro) || vistaEntrenador();
-  // Las preguntas aparecen hasta que las responda, pero nunca en medio de un entrenamiento ni encima de su informe.
+  if (ruta === 'dia' && datos.dia(id)) return vistaDia(datos.dia(id));
+  // Las preguntas aparecen antes de la rutina hasta que las responda.
   const alumno = datos.alumno(datos.yo.id);
-  const hoy = datos.hoy(alumno.id);
-  const ocupado = ruta === 'dia' || (hoy && datos.sesion(hoy.id).estado !== 'pendiente');
-  if (ruta === 'datos' || (alumno.respuestas === null && !ocupado)) return vistaRespuestas(alumno);
-  return vistaAlumno(datos.yo.id, ruta === 'dia' && datos.dia(id) ? id : undefined);
+  return ruta === 'datos' || alumno.respuestas === null ? vistaRespuestas(alumno) : vistaRutina(alumno.id);
 }
 
 let escribiendo = false; // hay un formulario a medio llenar

@@ -1,5 +1,5 @@
 import * as c from '../js/calculo.js';
-import { deFechaExcel, escribirXlsx, leerXlsx } from '../js/xlsx.js';
+import { escribirXlsx, leerXlsx } from '../js/xlsx.js';
 import { comoPersona, crearBase } from './base.js';
 
 const lista = document.querySelector('#resultados');
@@ -62,6 +62,17 @@ igual('Una serie al fallo pide RPE 10, y una de calentamiento no pide nada', [1,
 igual('Las series con tipo también se vuelven a editar igual', c.leerSeries(c.escribirSeries({ ...conTipos, escala: 'rpe' }), 'rpe'), conTipos);
 igual('Una serie normal no hereda nada del calentamiento', c.heredado(casillas([['60', '5', '8', 'W'], ['', '', '']]), 1), { kg: '', reps: '', esfuerzo: '', tipo: '' });
 
+// ---------- La rutina ----------
+
+const [listo, medias, pendiente] = ['terminada', 'en curso', 'pendiente'];
+igual('Va en la semana más avanzada que empezó, y pasa a la otra cuando la completa', [
+  [], [[pendiente], [pendiente]], [[listo, pendiente], [pendiente]], [[listo, pendiente], [medias], [pendiente]], [[listo, listo], [pendiente]], [[listo], [listo]],
+].map(c.semanaActual), [0, 0, 0, 1, 1, 1]);
+const tiene = [[1, 1], [1, 2], [2, 3], [2, 4]].map(([semana, orden]) => ({ bloque: 'A', semana, orden }));
+igual('Un día se pone en cualquier lugar sin mover los demás', [
+  [tiene, 1, 2], [tiene, 2, 1], [tiene, 2, 9], [tiene, 1, 1], [tiene, 3, 1], [tiene.filter((d) => d.semana === 2 || d.orden === 1), 1, 2], [[], 1, 1],
+].map(([dias, semana, n]) => c.ordenPara(dias, { bloque: 'A', semana }, n)), [1.5, 2.5, 5, 0, 5, 2, 1]);
+
 // ---------- Tiempo y mejoras ----------
 igual('El tiempo cuenta las reps y el descanso, aunque no esté programado', [
   { series: 3, reps: [10, 12], unidad: 'reps', escala: 'rir', descanso: 60 }, { series: 2, reps: [5, 5], unidad: 'reps', escala: 'rpe', descanso: null },
@@ -85,7 +96,6 @@ const columnas = [['Fecha', 12, 'fecha'], ['Texto', 20, 'texto'], ['Número', 9]
 const hoja = { nombre: 'Día & más', columnas, filas: [[new Date(2026, 11, 7, 12), ' <6-7> «ñ»\n"b"', 7.5], [null, '', 0]] };
 igual('Un Excel escrito por la app se lee igual', (await leerXlsx(escribirXlsx([{ ...hoja, nombre: 'Otra', filas: [] }, hoja]), hoja.nombre)).map((f) => [f.numero, ...f.celdas]),
   [[1, 'Fecha', 'Texto', 'Número'], [2, 46363, ' <6-7> «ñ»\n"b"', 7.5], [3, null, null, 0]]);
-igual('La fecha de Excel vuelve al mismo día', deFechaExcel(46363), '2026-12-07');
 igual('Rechaza un archivo que no es Excel', await leerXlsx(new Blob(['hola']), 'x').catch((error) => error.message), 'Ese archivo no es un Excel. Guárdalo como .xlsx y vuelve a subirlo.');
 
 // ---------- Permisos ----------
@@ -152,21 +162,28 @@ async function permisos() {
   igual('Un alumno no puede invitar', await como(A, `select invitar('{"nombre":"X"}')`), 'rechazado');
 
   const leer = async (quien) => (await comoPersona(db, quien, `select leer_todo('{}') as r`)).rows[0].r;
-  await db.exec(`update dias set fecha = current_date`);
   const deA = await leer(A);
   igual('A recibe solo su perfil, sus días y sus series', [deA.alumnos.length, deA.dias.length, Object.keys(deA.series).length], [1, 1, 1]);
   igual('El entrenador recibe a todos', (await leer(COACH)).alumnos.length, 2);
   const serie = JSON.stringify({ diaId: id('21'), prescripcionId: id('31'), numero: 2, ejercicioId: id('01'), kg: 110, reps: 3, esfuerzo: 8 });
   await como(A, `select guardar_serie('${serie}')`);
   igual('Enviar dos veces la misma serie la deja una vez', [await como(A, `select guardar_serie('${serie}')`), await como(A, 'select * from series')], [1, 2]);
+  const inicio = async () => new Date((await leer(A)).sesiones[id('21')].inicio).toDateString();
+  const deAyer = { ...JSON.parse(serie), hora: Date.now() - 24 * 3600 * 1000 };
+  await db.exec(`delete from series where sesion_id = '${id('41')}'`);
+  await como(A, `select guardar_serie('${JSON.stringify(deAyer)}')`);
+  await como(A, `select guardar_serie('${JSON.stringify({ ...deAyer, numero: 1, hora: Date.now() + 9e9 })}')`);
+  igual('Lo que se entrenó sin señal queda con la hora en que se hizo, y nunca en el futuro', [
+    await inicio(), (await db.query('select count(*)::int as n from series where guardada_en > now()')).rows[0].n], [new Date(deAyer.hora).toDateString(), 0]);
   igual('B no registra series en el día de A', await como(B, `select guardar_serie('${serie}')`), 'rechazado');
   igual('Un alumno no cambia su programación con las funciones', await como(A, `select guardar_dia('{"id":"${id('77')}","alumnoId":"${A}","bloque":"X","semana":1,"foco":"X","fecha":"2026-01-01","prescripciones":[]}')`), 'rechazado');
   igual('Un alumno no borra un día', [await como(A, `select borrar_dia('{"id":"${id('23')}"}')`), (await db.query(`select * from dias where id = '${id('23')}'`)).rows.length], [1, 1]);
 
-  const conDetalle = { id: id('78'), alumnoId: A, bloque: 'Bloque A', semana: 2, foco: 'Detalle', fecha: new Date().toISOString().slice(0, 10), prescripciones: [{
+  const conDetalle = { id: id('78'), alumnoId: A, bloque: 'Bloque A', semana: 2, foco: 'Detalle', orden: 7.5, prescripciones: [{
     id: id('79'), seccion: 'Fuerza', tipo: 'normal', ejercicioId: id('01'), series: 2, reps: [3, 5], unidad: 'reps', escala: 'rpe', esfuerzo: [8],
     porcentaje: null, principalId: null, detalle: [{ reps: [5, 5], kg: 100 }, { reps: [3, 3], kg: null }], nota: '', descanso: 180, tipos: ['W', 'F'] }] };
   await comoPersona(db, COACH, 'select guardar_dia($1::jsonb)', [JSON.stringify(conDetalle)]);
+  igual('Los días llegan con su orden', (await leer(A)).dias.map((d) => d.orden).sort(), [0, 7.5]);
   igual('Los kilos y reps de cada serie llegan al alumno', (await leer(A)).dias.find((d) => d.id === id('78')).prescripciones[0].detalle.map((s) => [s.kg, s.reps[0]]), [[100, 5], [null, 3]]);
   await como(A, `select guardar_serie('${JSON.stringify({ diaId: id('78'), prescripcionId: id('79'), numero: 1, ejercicioId: id('01'), kg: 60, reps: 5, esfuerzo: null })}')`);
   const conW = await leer(A);
@@ -200,7 +217,7 @@ async function permisos() {
     await como(B, 'select * from respuestas'), await como(B, 'update respuestas set dias = 1'), await como(B, `insert into respuestas values ('${A}', '', '', 1, '')`)], [0, 0, 'rechazado']);
 
   const historial = async (quien, de) => (await comoPersona(db, quien, `select historial('{"alumnoId":"${de}"}') as r`)).rows[0].r;
-  await db.exec(`update dias set fecha = current_date - 200 where id = '${id('21')}'`);
+  await db.exec(`update series set guardada_en = now() - interval '200 days' where sesion_id = '${id('41')}'`);
   igual('El historial llega más atrás que las 12 semanas de la copia', [
     Object.keys((await leer(A)).series).length, (await historial(COACH, A)).map((f) => f.hechas.length)], [0, [2]]);
   igual('B no ve el historial de A', await historial(B, A), []);
@@ -243,11 +260,14 @@ async function permisos() {
 
   const antigua = structuredClone(copia);
   delete antigua.respuestas;
+  for (const d of antigua.dias) { delete d.orden; d.fecha = '2026-01-11'; }
   for (const e of antigua.ejercicios) for (const campo of ['medida', 'equipo', 'otros', 'dibujo', 'archivado']) delete e[campo];
   for (const p of antigua.prescripciones) { delete p.descanso; delete p.tipos; }
   await db.exec('delete from series; delete from sesiones; delete from bloques;');
   await restaurar(db, COACH, antigua);
-  igual('También recupera un respaldo de antes de que existieran los tipos de serie y las respuestas', [await contar(db), (await leer(COACH)).dias.flatMap((d) => d.prescripciones.map((p) => p.tipos.length))], [completo, [0]]);
+  await db.exec('update series set guardada_en = now()');
+  igual('También recupera un respaldo de antes de los tipos de serie, las respuestas y la rutina sin fechas', [
+    await contar(db), (await leer(COACH)).dias.map((d) => [d.orden, d.prescripciones.map((p) => p.tipos.length)])], [completo, [[10, [0]], [10, [0]], [10, []]]]);
 
   // Se pierde el proyecto completo: base vacía y cada persona crea otra cuenta, con otro identificador.
   const nueva = await crearBase();

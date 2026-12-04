@@ -71,9 +71,10 @@ span.mini { display: grid; place-items: center; background: var(--campo); color:
 .inicio :checked + span { background: var(--marca); color: var(--sobre-marca); font-weight: 600; }
 .inicio :focus-visible + span { outline: 3px solid var(--marca); outline-offset: 2px; }
 
-/* Entrenamiento de hoy */
+/* La rutina del alumno y su entrenamiento */
 .cabecera { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: auto 1fr auto; gap: .75rem; align-items: center; padding: .6rem max(1rem, 50vw - 17rem) 0; background: var(--fondo); }
 .cabecera img { display: block; }
+.volver { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -.6rem; }
 .cabecera p { color: var(--suave); font-size: .9rem; }
 .avance { text-align: right; line-height: 1.25; }
 .avance b { color: var(--texto); font-size: 1.15rem; }
@@ -127,17 +128,25 @@ progress::-moz-progress-bar { background: var(--marca); }
 .fin { display: grid; gap: 1rem; }
 .fin h2 { font-size: 1.35rem; margin: 0; }
 .empezar { position: sticky; bottom: 0; padding: .75rem 0 calc(.75rem + env(safe-area-inset-bottom)); background: var(--fondo); }
-.empezar button { width: 100%; }
-.fin mark { color: var(--marca); }
+:is(.fin, .plan) mark { color: var(--marca); }
 .sesion .resumen { color: var(--suave); }
 .sesion .resumen :is(h2, dd) { color: var(--texto); }
 :is(.fin, .plan) li { display: flex; align-items: center; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--linea); color: var(--suave); }
 :is(.fin, .plan) li b { display: block; color: var(--texto); }
 .fin .enlace { justify-self: start; }
 
-.otros li a { display: block; padding: .7rem 0; border-top: 1px solid var(--linea); text-decoration: none; color: var(--suave); }
-.otros b { display: block; color: var(--texto); }
-.otros span { color: var(--marca); }
+.sesion :is(.principal, .secundario) { width: 100%; }
+.plan .secundario { margin-top: .4rem; }
+.dias { display: grid; gap: .6rem; }
+.dias a { display: grid; grid-template-columns: 1fr auto; gap: .1rem 1rem; padding: .9rem 1rem; border-radius: 12px; background: var(--panel); text-decoration: none; color: var(--suave); }
+.dias b { grid-column: 1 / -1; font-size: 1.2rem; color: var(--texto); }
+.dias span:last-child { grid-column: 1 / -1; }
+.dias i { font-style: normal; }
+.dias .listo i { color: var(--marca); }
+.dias .toca { background: var(--marca); color: var(--sobre-marca); }
+.dias .toca b { color: inherit; }
+.sesion summary { min-height: 44px; padding: .6rem 0; cursor: pointer; }
+.sesion details p { margin-bottom: .6rem; color: var(--suave); }
 .estado-nube { width: 100%; color: var(--alerta); }
 
 /* Entrenador */
@@ -189,7 +198,7 @@ tbody th { font-weight: 600; }
 .linea label { display: grid; gap: .3rem; }
 .panel :is(input:not([type=checkbox], [type=radio], [type=file]), select) { height: 44px; padding: 0 .6rem; color: var(--texto); }
 .editor .linea label { flex: 1 1 9rem; }
-.editor .linea label:last-child { flex: 0 1 5rem; }
+.editor .linea label:nth-child(n + 3) { flex: 0 1 5rem; }
 .linea input { width: 100%; }
 a.principal, a.secundario { display: grid; place-items: center; text-decoration: none; text-align: center; }
 .secundario { min-height: 46px; padding: .4rem 1rem; border: 1px solid var(--linea); border-radius: 8px; font-weight: 600; }

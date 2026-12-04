@@ -2,8 +2,9 @@
 import { acciones, datos } from './almacen.js';
 import { deTrabajo, desvios, dobleProgresion, mejorMaximo, numero } from './calculo.js';
 import { avisoRespaldo } from './respaldo.js';
+import { estadoDia } from './fichas.js';
 import { miniatura, resumen } from './figuras.js';
-import { barra, conEsfuerzo, fechaCompleta, fechaCorta, fechaLarga, indicacion, indicacionSerie, marcaSerie, minutos, texto } from './util.js';
+import { barra, conEsfuerzo, fechaCompleta, fechaCorta, indicacion, indicacionSerie, marcaSerie, minutos, texto } from './util.js';
 
 const programadas = (dia) => dia.prescripciones.reduce((n, p) => n + p.series, 0);
 const conDesvio = (dia) =>
@@ -15,27 +16,33 @@ export function vistaEntrenador(diaId) {
 }
 
 function panel() {
-  const inicioHoy = new Date().setHours(0, 0, 0, 0);
-  const grupos = { revisar: [], curso: [], atrasadas: [], pendientes: [], revisadas: [] };
-  for (const alumno of datos.alumnos) {
-    for (const dia of datos.diasDe(alumno.id)) {
-      const s = datos.sesion(dia.id);
-      const grupo = s.estado === 'terminada' ? (s.revisada ? 'revisadas' : 'revisar')
-        : s.estado === 'en curso' ? 'curso'
-          : dia.fecha < inicioHoy ? 'atrasadas' : 'pendientes';
-      grupos[grupo].push({ alumno, dia, sesion: s });
-    }
-  }
+  const todas = datos.alumnos.flatMap((alumno) => datos.diasDe(alumno.id).map((dia) => ({ alumno, dia, sesion: datos.sesion(dia.id) })))
+    .sort((a, b) => (b.sesion.inicio ?? 0) - (a.sesion.inicio ?? 0));
+  const terminadas = todas.filter(({ sesion }) => sesion.terminada);
   return `
     ${barra('Sesiones', 'entrenador')}
     <main class="panel">
       ${avisoRespaldo()}
-      ${lista('Para revisar', grupos.revisar, 'Nada pendiente de revisar.')}
-      ${lista('Entrenando', grupos.curso)}
-      ${lista('Atrasadas', grupos.atrasadas)}
-      ${lista('Próximos 7 días', grupos.pendientes.filter(({ dia }) => dia.fecha - inicioHoy < 7 * 24 * 3600 * 1000))}
-      ${lista('Últimas revisadas', grupos.revisadas.sort((a, b) => b.dia.fecha - a.dia.fecha).slice(0, 10))}
+      ${lista('Para revisar', terminadas.filter(({ sesion }) => !sesion.revisada), 'Nada pendiente de revisar.')}
+      ${lista('A medias', todas.filter(({ sesion }) => sesion.estado === 'en curso').slice(0, 10))}
+      ${datos.alumnos.length ? `<section><h2>Lo que sigue</h2><ul class="filas">${datos.alumnos.map(siguiente).join('')}</ul></section>` : ''}
+      ${lista('Últimas revisadas', terminadas.filter(({ sesion }) => sesion.revisada).slice(0, 10))}
     </main>`;
+}
+
+const nombreDia = (dia) => `Día ${datos.numeroDia(dia)}: ${texto(dia.foco)}`;
+
+// El próximo día de un alumno. Como nadie tiene fechas, sirve para ver quién se está quedando sin rutina.
+function siguiente(alumno) {
+  const { semanas, actual } = datos.rutina(alumno.id);
+  const dia = semanas.slice(actual).flat().find((d) => datos.sesion(d.id).estado === 'pendiente');
+  const ultimo = datos.entrenados(alumno.id).find(({ id }) => datos.series(id).length);
+  return `
+    <li><a href="#/${dia ? `entrenador/${dia.id}` : `ficha/${alumno.id}`}"><span class="mini">${texto(alumno.nombre[0])}</span>
+      <b>${texto(alumno.nombre)}</b>
+      <span>${dia ? nombreDia(dia) : '<mark>Sin días pendientes</mark>'}</span>
+      <span>${dia ? `${texto(dia.bloque)}, semana ${dia.semana}` : ''}</span>
+      <span>${ultimo ? `Último entrenamiento: ${fechaCorta(ultimo.fecha)}` : 'Todavía no entrena'}</span></a></li>`;
 }
 
 function lista(titulo, filas, siVacia) {
@@ -48,7 +55,7 @@ function lista(titulo, filas, siVacia) {
         return `
           <li><a href="#/entrenador/${dia.id}"><span class="mini">${texto(alumno.nombre[0])}</span>
             <b>${texto(alumno.nombre)}</b>
-            <span>${texto(dia.foco)}, ${fechaCorta(dia.fecha)}</span>
+            <span>${nombreDia(dia)}${sesion.inicio ? `, ${fechaCorta(sesion.inicio)}` : ''}</span>
             <span>${datos.series(dia.id).length} de ${programadas(dia)} series</span>
             <span>${n ? `<mark>${n} ${n === 1 ? 'serie distinta' : 'series distintas'} al plan</mark>` : ''}
               ${sesion.nota ? `«${texto(sesion.nota)}»` : ''}</span>
@@ -60,14 +67,13 @@ function lista(titulo, filas, siVacia) {
 function detalle(dia) {
   const alumno = datos.alumno(dia.alumnoId);
   const sesion = datos.sesion(dia.id);
-  const estado = { terminada: sesion.revisada ? 'Revisada' : 'Terminada', 'en curso': 'En curso', pendiente: 'Sin empezar' }[sesion.estado];
   const boton = sesion.estado === 'pendiente' ? `<a class="principal" href="#/editar/${dia.id}">Editar día</a>`
     : sesion.estado === 'terminada' && !sesion.revisada ? `<button class="principal" data-accion="revisar" data-dia="${dia.id}">Marcar como revisada</button>` : '';
   return `
     ${barra(`${alumno.nombre}: ${dia.foco}`, 'entrenador', boton)}
     <main class="panel dos">
       <div class="columna">
-        <p>${fechaLarga(dia.fecha)}. ${texto(dia.bloque)}, semana ${dia.semana}. ${estado}. <a href="#/ficha/${alumno.id}">Ver sus semanas</a></p>
+        <p>${texto(dia.bloque)}, semana ${dia.semana}, día ${datos.numeroDia(dia)}. ${estadoDia(dia)}. <a href="#/ficha/${alumno.id}">Ver sus semanas</a></p>
         ${sesion.nota ? `<section><h2>Nota de ${texto(alumno.nombre.split(' ')[0])}</h2><p class="comentario">${texto(sesion.nota)}</p></section>` : ''}
         ${dia.prescripciones.map((p) => ejercicio(dia, p, sesion)).join('')}
       </div>
@@ -119,7 +125,7 @@ function lectura(dia, p, series, usado) {
   if (usado !== p.ejercicioId) frases.push(`Cambió a ${texto(datos.ejercicios[usado].nombre.toLowerCase())}.`);
   if (p.escala === 'rpe' && p.tipo !== 'descarga') {
     const hoy = mejorMaximo(series);
-    const previo = datos.maximoPrevio(dia, usado);
+    const previo = datos.maximoPrevio(dia.alumnoId, usado, dia);
     const probado = datos.marcas(dia.alumnoId).find((m) => m.ejercicioId === usado);
     if (hoy) frases.push(`Máximo estimado: ${Math.round(hoy)} kg${previo ? ` (antes ${Math.round(previo)})` : ''}.`);
     if (probado) frases.push(`1RM probado: ${numero(probado.kg)} kg (${fechaCompleta(probado.fecha)}).`);
@@ -140,7 +146,7 @@ function volumen(dia) {
     if (!grupos.has(grupo)) grupos.set(grupo, { plan: 0, hechas: 0 });
     return grupos.get(grupo);
   };
-  for (const d of datos.diasDe(dia.alumnoId).filter((x) => x.semana === dia.semana && x.bloque === dia.bloque)) {
+  for (const d of datos.semanaDe(dia)) {
     for (const p of d.prescripciones) de(p.ejercicioId).plan += deTrabajo(p).length;
     for (const s of datos.series(d.id)) if (s.reps > 0 && s.tipo !== 'calentamiento') de(s.ejercicioId).hechas += 1;
   }
