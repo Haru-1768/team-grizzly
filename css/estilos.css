@@ -376,7 +376,7 @@ progress::-moz-progress-bar { background: var(--marca); }
 .panel .entrenos .nuevas { margin: 0; letter-spacing: 0; }
 .panel .entrenos ol > li > a { height: 100%; align-content: start; }
 .panel :is(.entrenos, .carpeta) summary { cursor: pointer; }
-.equipo a { display: grid; gap: .9rem; padding: 1.25rem; border-radius: 16px; background: var(--panel); text-decoration: none; color: var(--suave); }
+.equipo a { display: grid; align-content: space-between; gap: .9rem; height: 100%; padding: 1.25rem; border-radius: 16px; background: var(--panel); text-decoration: none; color: var(--suave); }
 .equipo b, .equipo .racha { color: var(--texto); }
 .equipo .persona b { font-size: 1.2rem; }
 .equipo .pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; }

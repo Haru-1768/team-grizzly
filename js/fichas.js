@@ -37,7 +37,7 @@ function enEquipo(a) {
   const { semanas, actual } = datos.rutina(a.id);
   const dias = semanas[actual];
   const listos = dias?.filter((d) => datos.sesion(d.id).terminada).length;
-  const [ultimo] = datos.entrenados(a.id);
+  const ultimo = datos.entrenados(a.id).find(({ id }) => datos.series(id).length);
   const x = datos.personal.alumnos[a.id];
   return `
     <li><a href="#/ficha/${a.id}">

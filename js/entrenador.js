@@ -53,7 +53,7 @@ function pizarra() {
 function enPizarra(alumno, fechas) {
   const { semanas, actual } = datos.rutina(alumno.id);
   const quedan = semanas.slice(actual).flat().filter((d) => datos.sesion(d.id).estado === 'pendiente');
-  const hechos = new Map(datos.entrenados(alumno.id).filter(({ fecha }) => fecha >= fechas[0]).reverse().map(({ id, fecha }) => [isoLocal(fecha), id]));
+  const hechos = new Map(datos.entrenados(alumno.id).filter(({ id, fecha }) => fecha >= fechas[0] && datos.series(id).length).reverse().map(({ id, fecha }) => [isoLocal(fecha), id]));
   const racha = datos.personal.alumnos[alumno.id]?.racha;
   return `
     <tr>
