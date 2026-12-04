@@ -56,7 +56,7 @@ create table ejercicios (
   grupo text not null,
   paso_kg numeric(4, 2) not null default 2.5 check (paso_kg > 0),
   -- Lo que sigue puede venir vacío, para poder recuperar respaldos antiguos.
-  medida text default '' check (medida in ('', 'reps', 'tiempo')), -- vacío = peso y reps
+  medida text default '' check (medida in ('', 'reps', 'tiempo', 'minutos')), -- vacío = peso y reps
   equipo text default '',
   otros text[] default '{}', -- otros músculos que trabaja
   dibujo text default '', -- vacío = el que calce con el nombre
@@ -112,7 +112,7 @@ create table prescripciones (
   series int not null check (series between 1 and 20),
   reps_min int not null check (reps_min > 0),
   reps_max int not null,
-  unidad text not null default 'reps' check (unidad in ('reps', 'seg')),
+  unidad text not null default 'reps' check (unidad in ('reps', 'seg', 'min')),
   escala text not null default 'rpe' check (escala in ('rpe', 'rir')),
   esfuerzo numeric(3, 1)[] not null default '{}', -- un valor para todas, o uno por serie
   porcentaje numeric(4, 1) check (porcentaje between 1 and 110),

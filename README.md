@@ -15,7 +15,7 @@ Después entra a http://localhost:8791. «Ver una demostración» usa personas f
 ## Conectarla a tu propia base de datos
 
 1. Crea un proyecto en [Supabase](https://supabase.com).
-2. En el SQL Editor ejecuta, en este orden y una vez cada uno, `supabase/esquema.sql`, `supabase/funciones.sql`, `supabase/respaldo.sql`, `supabase/recuperar.sql` y `supabase/historial.sql`.
+2. En el SQL Editor ejecuta, en este orden y una vez cada uno, `supabase/esquema.sql`, `supabase/funciones.sql`, `supabase/respaldo.sql`, `supabase/recuperar.sql`, `supabase/historial.sql` y `supabase/ejercicios.sql`.
 3. Pon la dirección del proyecto y su clave pública (`publishable`) en `js/config.js`.
 4. Crea la invitación del entrenador en el SQL Editor y abre `#/invitacion/<codigo>` con el código que devuelve:
 

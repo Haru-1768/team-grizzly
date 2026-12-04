@@ -1,5 +1,5 @@
 import { datos } from './almacen.js';
-import { deTrabajo, esfuerzoObjetivo, numero, pedido, tipoSerie } from './calculo.js';
+import { deTrabajo, esfuerzoObjetivo, numero, pedido, sufijo, tipoSerie } from './calculo.js';
 
 // Todo texto escrito por una persona pasa por aquí antes de mostrarse.
 export const texto = (t) =>
@@ -32,7 +32,10 @@ export function duracion(segundos) {
 }
 
 const unir = (lista) => (lista.length > 1 ? `${lista.slice(0, -1).join(', ')} y ${lista.at(-1)}` : lista[0]);
-const conUnidad = (p, reps) => `${rango(reps)}${p.unidad === 'seg' ? ' s' : ''}`;
+const conUnidad = (p, reps) => `${rango(reps)}${sufijo(p.unidad)}`;
+
+const UNIDADES = { reps: ['rep', 'reps'], seg: ['segundo', 'segundos'], min: ['minuto', 'minutos'] };
+export const nombreUnidad = (unidad, n) => UNIDADES[unidad][n === 1 ? 0 : 1];
 
 // «3 × 5, RPE 6, 7 y 7,5», «3 × 12 a 15, RIR 2», «3 × 3 al 75 %», «100 kg × 5 y 90 kg × 8, RPE 8»
 export function indicacion(p) {
@@ -56,13 +59,12 @@ export function indicacion(p) {
 export function indicacionSerie(p, n) {
   const { reps, kg } = pedido(p, n);
   const esfuerzo = esfuerzoObjetivo(p, n);
-  return `${kg ? `${numero(kg)} kg × ` : ''}${rango(reps)} ${p.unidad === 'seg' ? 's' : reps[1] === 1 ? 'rep' : 'reps'}${
+  return `${kg ? `${numero(kg)} kg × ` : ''}${rango(reps)}${sufijo(p.unidad) || ` ${nombreUnidad('reps', reps[1])}`}${
     tipoSerie(p, n) === 'F' ? ', al fallo' : esfuerzo === null ? '' : p.porcentaje ? ` al ${numero(p.porcentaje)} %` : `, ${p.escala.toUpperCase()} ${numero(esfuerzo)}`}`;
 }
 
 export function resultado(s, unidad) {
-  const reps = unidad === 'seg' ? `${s.reps} s` : s.reps;
-  return s.kg ? `${numero(s.kg)} × ${reps}` : `${reps}`;
+  return `${s.kg ? `${numero(s.kg)} × ` : ''}${s.reps}${sufijo(unidad)}`;
 }
 
 // «160 × 3 @9» o «10 × 15 RIR 2». Lo que viene de una planilla puede no traer el RPE.

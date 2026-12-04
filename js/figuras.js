@@ -27,8 +27,6 @@ const DIBUJOS = [
 ];
 export const sinTildes = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-export const DIBUJADOS = [...new Set(DIBUJOS.map(([, d]) => d))].filter(Boolean);
-
 // El que eligió el entrenador o, si no eligió ninguno, el que calce con el nombre.
 export const dibujo = (e) => e.dibujo || DIBUJOS.find(([patron]) => patron.test(sinTildes(e.nombre)))?.[1];
 export const imagen = (d) => `<img class="mini" src="img/ejercicios/${texto(d)}.svg" alt="" width="56" height="56" loading="lazy">`;
@@ -54,7 +52,8 @@ function mapa(lista) {
     sumar(e.grupo, n);
     for (const g of e.otros ?? []) sumar(g, n / 2);
   }
-  const mayor = Math.max(...Object.values(cuenta));
+  // El cardio no es un músculo, así que no cuenta para los colores.
+  const mayor = Math.max(...Object.keys({ ...CUERPO.frente, ...CUERPO.espalda }).map((m) => cuenta[m] ?? 0));
   const lado = (cual, x) => `
     <svg viewBox="${x} 120 724 1260" role="img" aria-label="Cuerpo de ${cual}">${Object.entries(CUERPO[cual]).map(([m, d]) => {
       const parte = (cuenta[m] ?? 0) / mayor;

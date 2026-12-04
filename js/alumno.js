@@ -3,7 +3,7 @@ import { acciones, claveSerie, datos, desde } from './almacen.js';
 import { deTrabajo, esfuerzoObjetivo, leerNumero, mejora, numero, pedido, sugerirCarga, tiempoEstimado, tipoSerie } from './calculo.js';
 import { descansar } from './descanso.js';
 import { CREDITOS, miniatura, resumen as musculosDelDia } from './figuras.js';
-import { conEsfuerzo, duracion, estadoNube, fechaCorta, icono, indicacion, minutos, nombreSerie, rango, resultado, texto } from './util.js';
+import { conEsfuerzo, duracion, estadoNube, fechaCorta, icono, indicacion, minutos, nombreSerie, nombreUnidad, rango, resultado, texto } from './util.js';
 
 // Qué está abierto en pantalla. Lo registrado vive en el almacén, no aquí.
 const abierto = { ejercicio: {}, serie: null, terminando: false };
@@ -209,13 +209,13 @@ function formulario(dia, p, n, ejercicioId, ej, hechas, anterior, guardada) {
     </div>`;
 
   return `
-    <h3 id="serie-activa" tabindex="-1">${nombreSerie(p, n)}: ${rango(pedidas)} ${p.unidad === 'seg' ? 'segundos' : pedidas[1] === 1 ? 'rep' : 'reps'}${objetivo !== null && tipo !== 'F' ? ` a ${escala} ${numero(objetivo)}` : ''}</h3>
-    ${campo('kg', kg, 'kg', ej.paso)}
-    ${campo('reps', reps, p.unidad === 'seg' ? 'segundos' : 'reps', p.unidad === 'seg' ? 5 : 1)}
+    <h3 id="serie-activa" tabindex="-1">${nombreSerie(p, n)}: ${rango(pedidas)} ${nombreUnidad(p.unidad, pedidas[1])}${objetivo !== null && tipo !== 'F' ? ` a ${escala} ${numero(objetivo)}` : ''}</h3>
+    ${p.unidad === 'min' && !kg ? '' : campo('kg', kg, 'kg', ej.paso)}
+    ${campo('reps', reps, nombreUnidad(p.unidad), p.unidad === 'seg' ? 5 : 1)}
     ${sugerencia.motivo && sugerencia.kg !== 0 && !guardada ? `<p class="motivo">${sugerencia.kg ? `Sugerido: ${numero(sugerencia.kg)} kg. ` : ''}${sugerencia.motivo}</p>` : ''}
     ${calienta ? `<button class="principal" data-accion="guardar" ${comun}>Guardar</button>` : `
     <fieldset class="niveles ${p.escala}">
-      <legend>${p.escala === 'rpe' ? '¿Qué RPE fue?' : p.unidad === 'seg' ? '¿Cuánto te quedaba? 0 es nada.' : '¿Cuántas reps te quedaban?'} Al tocar se guarda.</legend>
+      <legend>${p.escala === 'rpe' ? '¿Qué RPE fue?' : p.unidad === 'reps' ? '¿Cuántas reps te quedaban?' : '¿Cuánto te quedaba? 0 es nada.'} Al tocar se guarda.</legend>
       ${niveles.map((v) => `
         <button data-accion="guardar" ${comun} data-esfuerzo="${v}" ${v === objetivo ? 'class="objetivo"' : ''}
           aria-label="Guardar con ${escala} ${numero(v)}${v === objetivo ? ', el objetivo' : ''}">${numero(v)}${p.escala === 'rir' && v === 4 ? '+' : ''}</button>`).join('')}
@@ -243,7 +243,7 @@ function cierre(dia, sesion) {
 function avance(dia, p, series) {
   const m = series.length && mejora(series, datos.ultimaVez(dia, series[0].ejercicioId, p.tipo)?.series ?? []);
   if (!m) return '';
-  return `<mark>${m.kg ? `${numero(m.kg)} kg` : `${m.reps} ${p.unidad === 'seg' ? 's' : m.reps === 1 ? 'rep' : 'reps'}`} más que la última vez</mark>`;
+  return `<mark>${m.kg ? `${numero(m.kg)} kg` : `${m.reps} ${nombreUnidad(p.unidad, m.reps)}`} más que la última vez</mark>`;
 }
 
 function resumen(dia, sesion, hechas, total) {
@@ -297,10 +297,10 @@ export const accionesAlumno = {
     return acciones.guardarBorrador(clave, { [campo]: Math.max(0, (valorDe(campo) ?? 0) + Number(paso)) });
   },
   guardar({ clave, esfuerzo }) {
-    const kg = valorDe('kg');
+    const kg = document.getElementById('kg') ? valorDe('kg') : 0; // el cardio no lleva peso
     const reps = valorDe('reps');
     if (kg === null) return 'Escribe el peso en kilos. Si fue sin peso, pon 0.';
-    if (!Number.isInteger(reps)) return 'Escribe las repeticiones con un número entero.';
+    if (!Number.isInteger(reps)) return 'Escribe las repeticiones o el tiempo con un número entero.';
     const [diaId, prescripcionId, n] = clave.split('|');
     const p = datos.dia(diaId).prescripciones.find((x) => x.id === prescripcionId);
     const ok = acciones.guardarSerie({

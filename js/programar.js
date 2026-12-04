@@ -1,7 +1,7 @@
 // El editor de un día y la biblioteca de ejercicios.
 import { acciones, datos } from './almacen.js';
-import { escribirSeries, heredado, leerNumero, leerSeries, llevaEsfuerzo, numero, ordenPara } from './calculo.js';
-import { CREDITOS, DIBUJADOS, dibujo, imagen, miniatura, resumen, sinTildes } from './figuras.js';
+import { escribirSeries, heredado, leerNumero, leerSeries, llevaEsfuerzo, numero, ordenPara, sufijo } from './calculo.js';
+import { CREDITOS, dibujo, imagen, miniatura, resumen, sinTildes } from './figuras.js';
 import { barra, masOpciones, minutos, texto, TIPOS } from './util.js';
 
 const nuevoId = () => crypto.randomUUID();
@@ -16,7 +16,7 @@ addEventListener('pagehide', () => sessionStorage.setItem('grizzly-edicion', JSO
 const serieVacia = () => ({ tipo: '', kg: '', reps: '', esfuerzo: '' });
 const filaVacia = (ejercicioId, seccion = 'Fuerza') => ({
   id: nuevoId(), seccion, ejercicioId, escala: seccion === 'Fuerza' ? 'rpe' : 'rir', descanso: '', nota: '',
-  series: [serieVacia(), serieVacia(), serieVacia()],
+  series: datos.ejercicios[ejercicioId].medida === 'minutos' ? [serieVacia()] : [serieVacia(), serieVacia(), serieVacia()],
 });
 
 export const aFila = (p) => ({
@@ -53,7 +53,7 @@ export function vistaEditar(ruta, id) {
         <section class="linea">${general('foco', 'Nombre del día')}${general('bloque', 'Bloque')}${general('semana', 'Semana', 'number')}${general('numero', 'Día', 'number')}</section>
         ${e.filas.map((f, i) => tarjeta(f, i, e.filas.length)).join('') || '<section><p>Toca un ejercicio de la biblioteca para agregarlo.</p></section>'}
         <datalist id="lista-secciones"><option value="Fuerza"><option value="Complementario"><option value="Hipertrofia"></datalist>
-        ${e.filas.length ? `<p>Una casilla vacía vale lo mismo que la de arriba. En reps puedes poner <b>5</b>, <b>12-15</b> o <b>40 s</b>.
+        ${e.filas.length ? `<p>Una casilla vacía vale lo mismo que la de arriba. En reps puedes poner <b>5</b>, <b>12-15</b>, <b>40 s</b> o <b>20 min</b>.
           Toca el número de una serie para marcarla como calentamiento, al fallo o descendente.
           Con <b>%</b>, el peso sale de lo que el alumno haga ese día en la tarjeta anterior del mismo ejercicio.</p>` : ''}
       </div>
@@ -77,7 +77,7 @@ function tarjeta(f, i, total) {
   const e = datos.ejercicios[f.ejercicioId];
   const nombre = texto(e.nombre);
   const comun = `data-accion="campoFila" data-fila="${i}"`;
-  const columnas = [['kg', 'Kg'], ['reps', e.medida === 'tiempo' ? 'Segundos' : 'Reps'], ['esfuerzo', f.escala.toUpperCase()]];
+  const columnas = [['kg', 'Kg'], ['reps', { tiempo: 'Segundos', minutos: 'Minutos' }[e.medida] ?? 'Reps'], ['esfuerzo', f.escala.toUpperCase()]];
   return `
     <section class="tarjeta">
       <header>
@@ -134,8 +134,9 @@ export function interpretar(f, anteriores) {
   const e = datos.ejercicios[f.ejercicioId];
   let leidas;
   try {
-    // En un ejercicio por tiempo, «40» son 40 segundos.
-    leidas = leerSeries(e.medida === 'tiempo' ? f.series.map((s) => ({ ...s, reps: s.reps.replace(/\d\s*$/, '$& s') })) : f.series, f.escala);
+    // En un ejercicio por tiempo, «40» son 40 segundos. En cardio, «20» son 20 minutos.
+    const unidad = sufijo({ tiempo: 'seg', minutos: 'min' }[e.medida]);
+    leidas = leerSeries(f.series.map((s) => ({ ...s, reps: s.reps.replace(/\d\s*$/, `$&${unidad}`) })), f.escala);
   } catch (error) {
     throw new Error(`${e.nombre}: ${error.message}`);
   }
@@ -166,13 +167,30 @@ function elegir(id) {
 
 // ---------- Biblioteca de ejercicios ----------
 
-const MEDIDAS = { '': 'Peso y reps', reps: 'Solo reps', tiempo: 'Tiempo' };
-const EQUIPOS = ['Barra', 'Mancuerna', 'Máquina', 'Polea', 'Smith', 'Disco', 'Kettlebell', 'Banda', 'Peso corporal', 'Otro'];
+const MEDIDAS = { '': 'Peso y reps', reps: 'Solo reps', tiempo: 'Tiempo en segundos', minutos: 'Tiempo en minutos' };
+const EQUIPOS = ['Barra', 'Mancuerna', 'Máquina', 'Polea', 'Smith', 'Disco', 'Kettlebell', 'Banda', 'TRX', 'Anillas', 'Peso corporal', 'Otro'];
 const MUSCULOS = ['Pecho', 'Espalda', 'Hombro', 'Bíceps', 'Tríceps', 'Antebrazo', 'Core', 'Lumbar', 'Cuádriceps', 'Femoral', 'Glúteo', 'Aductor', 'Pantorrilla'];
+
+// Distintos nombres de lo mismo: se encuentra con cualquiera.
+const SINONIMOS = [
+  ['bp', 'press banca', 'press plano', 'bench press'], ['dl', 'peso muerto', 'deadlift'], ['rdl', 'peso muerto rumano'], ['sq', 'sentadilla', 'squat'],
+  ['hip thrust', 'empuje cadera'], ['hack', 'jaca'], ['contractora', 'pec deck', 'mariposa'], ['polea', 'cable'], ['kettlebell', 'pesa rusa'],
+  ['bulgara', 'sentadilla bulgara'], ['zancada', 'estocada', 'desplante', 'lunge'], ['pantorrilla', 'gemelo', 'elevacion talones'], ['curl femoral', 'curl pierna', 'isquio'],
+  ['press militar', 'press hombro'], ['posterior', 'pajaro'], ['rompecraneo', 'press frances'], ['flexiones', 'lagartija', 'push up'], ['dominada', 'pull up'],
+  ['fondo', 'dip'], ['abdominal', 'crunch'], ['rueda', 'ab wheel'], ['abductor', 'abduccion'], ['aductor', 'aduccion'], ['hiperextension', 'extension espalda'], ['trotadora', 'cinta correr', 'caminadora'],
+].map((s) => [new RegExp(`\\b(${s.join('|')})`), s.join(' ')]);
+const palabras = (t) => sinTildes(t).match(/[a-z0-9]+/g)?.filter((p) => !/^(de|del|con|en|a|al|la|el|y)$/.test(p)) ?? [];
+
+// Busca cada palabra por separado, en cualquier orden, en el nombre, el equipo y el músculo.
+export function calzaCon(e, busca) {
+  const t = palabras(`${e.nombre} ${e.equipo} ${e.grupo}`).join(' ');
+  const donde = ` ${t} ${SINONIMOS.filter(([patron]) => patron.test(t)).map(([, s]) => s).join(' ')}`;
+  return palabras(busca).every((p) => donde.includes(` ${p.replace(/s$/, '')}`));
+}
 
 const filtro = { equipo: '', grupo: '', busca: '' };
 const calza = (e) => (!filtro.equipo || e.equipo === filtro.equipo) && (!filtro.grupo || e.grupo === filtro.grupo)
-  && sinTildes(e.nombre).includes(sinTildes(filtro.busca.trim()));
+  && (!filtro.busca || calzaCon(e, filtro.busca));
 const enBiblioteca = (e) => `${miniatura(e)}<span><b>${texto(e.nombre)}</b>${texto([e.grupo, e.equipo].filter(Boolean).join(', '))}</span>`;
 const catalogo = () => Object.entries(datos.ejercicios).filter(([, e]) => !e.archivado).sort(([, a], [, b]) => a.nombre.localeCompare(b.nombre));
 const musculos = () => [...new Set([...MUSCULOS, ...catalogo().map(([, e]) => e.grupo)])].sort((a, b) => a.localeCompare(b));
@@ -197,10 +215,13 @@ export function vistaEjercicios(id, origen) {
   const lista = biblioteca((x, j) => `<a href="#/ejercicios/${x}" ${x === id ? 'aria-current="page"' : ''}>${enBiblioteca(j)}</a>`);
   if (!e || e.archivado) return `${barra('Ejercicios', 'ejercicios')}<main class="panel catalogo">${lista}${CREDITOS}</main>`;
   const actual = dibujo(e);
-  const parecidos = nuevo ? [] : catalogo().filter(([x, j]) => x !== id && (j.grupo === e.grupo || e.alternativas?.includes(x)));
+  // Primero los dibujos de su mismo músculo.
+  const dibujos = new Set([actual, ...catalogo().sort(([, a], [, b]) => (b.grupo === e.grupo) - (a.grupo === e.grupo)).map(([, j]) => dibujo(j))]);
+  const parecidos = nuevo ? [] : catalogo().filter(([x, j]) => x !== id && (j.grupo === e.grupo || e.alternativas?.includes(x)))
+    .sort(([a], [b]) => Boolean(e.alternativas?.includes(b)) - Boolean(e.alternativas?.includes(a))); // los marcados, arriba
   const casillas = (campo, titulo, opciones) => `
-    <fieldset><legend>${titulo}</legend>${opciones.map(([v, t]) => `
-      <label><input type="checkbox" name="${campo}" value="${texto(v)}" ${e[campo]?.includes(v) ? 'checked' : ''}> ${texto(t)}</label>`).join('')}</fieldset>`;
+    <fieldset><legend>${titulo}</legend><div>${opciones.map(([v, t]) => `
+      <label><input type="checkbox" name="${campo}" value="${texto(v)}" ${e[campo]?.includes(v) ? 'checked' : ''}> ${texto(t)}</label>`).join('')}</div></fieldset>`;
   return `
     ${barra(nuevo ? 'Ejercicio personalizado' : e.nombre, 'ejercicios')}
     <main class="panel dos">
@@ -208,7 +229,7 @@ export function vistaEjercicios(id, origen) {
         <section>
           <form class="ficha" data-accion="guardarEjercicio" data-id="${id}" data-origen="${origen ?? ''}">
             <label>Nombre <input name="nombre" value="${texto(e.nombre)}" required></label>
-            <fieldset class="dibujos"><legend>Dibujo</legend><div>${[...new Set([actual, ...DIBUJADOS])].filter(Boolean).map((d) => `
+            <fieldset class="dibujos"><legend>Dibujo</legend><div>${[...dibujos].filter(Boolean).map((d) => `
               <label><input type="radio" name="dibujo" value="${d}" aria-label="${d.replaceAll('-', ' ')}" ${d === actual ? 'checked' : ''}>${imagen(d)}</label>`).join('')}</div></fieldset>
             <label>Tipo <select name="medida">${Object.entries(MEDIDAS).map(([v, t]) => opcion(v, t, e.medida ?? '')).join('')}</select></label>
             <label>Equipo <select name="equipo" required>${opcion('', 'Elige uno', e.equipo)}${EQUIPOS.map((v) => opcion(v, v, e.equipo)).join('')}</select></label>

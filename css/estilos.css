@@ -205,7 +205,8 @@ a.principal, a.secundario { display: grid; place-items: center; text-decoration:
 .ficha { max-width: 34rem; }
 .ficha fieldset { border: 0; padding: 0; min-width: 0; }
 .ficha fieldset label { display: inline-flex; gap: .4rem; align-items: center; min-height: 40px; margin-right: 1.1rem; }
-.ficha .dibujos div { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: .4rem; max-height: 15.5rem; margin-top: .35rem; padding: .4rem; overflow-y: auto; border: 1px solid var(--linea); border-radius: 8px; }
+.ficha fieldset div { max-height: 15.5rem; margin-top: .35rem; padding: .4rem; overflow-y: auto; border: 1px solid var(--linea); border-radius: 8px; }
+.ficha .dibujos div { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: .4rem; }
 .ficha .dibujos label { position: relative; margin: 0; }
 .dibujos .mini { width: 100%; height: auto; aspect-ratio: 1; }
 .dibujos input { position: absolute; opacity: 0; }

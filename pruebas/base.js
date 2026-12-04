@@ -18,7 +18,7 @@ export async function crearBase(donde) {
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     grant usage on schema auth, public to anon, authenticated;
   `);
-  for (const archivo of ['esquema', 'funciones', 'respaldo', 'recuperar', 'historial']) {
+  for (const archivo of ['esquema', 'funciones', 'respaldo', 'recuperar', 'historial', 'ejercicios']) {
     await db.exec(await (await fetch(`../supabase/${archivo}.sql`)).text());
   }
   return db;

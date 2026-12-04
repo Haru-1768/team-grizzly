@@ -1,4 +1,5 @@
 import * as c from '../js/calculo.js';
+import { calzaCon } from '../js/programar.js';
 import { escribirXlsx, leerXlsx } from '../js/xlsx.js';
 import { comoPersona, crearBase } from './base.js';
 
@@ -36,8 +37,8 @@ igual('Laterales 15, 13 y 12: todavía no sube', c.dobleProgresion(lateral, hech
 igual('Laterales 15, 15 y 15: sube la carga', c.dobleProgresion(lateral, hechas([15, 15, 15])).subir, true);
 igual('Una serie sin RIR anotado no se marca como más pesada', c.desvios(lateral, { ...hechas([12])[0], esfuerzo: null }), []);
 
-igual('Lee «12-15», «5» y «40 s»', ['12-15', '5', '40 s', '8/8/9'].map((t) => c.leerReps(t)), [
-  { reps: [12, 15], unidad: 'reps' }, { reps: [5, 5], unidad: 'reps' }, { reps: [40, 40], unidad: 'seg' }, null]);
+igual('Lee «12-15», «5», «40 s» y «20 min»', ['12-15', '5', '40 s', '20 min', '8/8/9'].map((t) => c.leerReps(t)), [
+  { reps: [12, 15], unidad: 'reps' }, { reps: [5, 5], unidad: 'reps' }, { reps: [40, 40], unidad: 'seg' }, { reps: [20, 20], unidad: 'min' }, null]);
 
 const casillas = (filas) => filas.map(([kg, reps, esfuerzo, tipo = '']) => ({ kg, reps, esfuerzo, tipo }));
 const leer = (filas, escala = 'rpe') => { try { return c.leerSeries(casillas(filas), escala); } catch (error) { return error.message; } };
@@ -62,6 +63,14 @@ igual('Una serie al fallo pide RPE 10, y una de calentamiento no pide nada', [1,
 igual('Las series con tipo también se vuelven a editar igual', c.leerSeries(c.escribirSeries({ ...conTipos, escala: 'rpe' }), 'rpe'), conTipos);
 igual('Una serie normal no hereda nada del calentamiento', c.heredado(casillas([['60', '5', '8', 'W'], ['', '', '']]), 1), { kg: '', reps: '', esfuerzo: '', tipo: '' });
 
+// ---------- Buscar un ejercicio ----------
+
+const [bp, jalon, trotadora] = [['BP agarre cerrado', 'Barra', 'Pecho'], ['Jalón al pecho', 'Polea', 'Espalda'], ['Trotadora', 'Máquina', 'Cardio']]
+  .map(([nombre, equipo, grupo]) => ({ nombre, equipo, grupo }));
+igual('Se busca en cualquier orden, sin tildes y con otros nombres', [
+  [bp, 'press de banca'], [bp, 'cerrado press'], [bp, 'press inclinado'], [jalon, 'jalon pecho'], [jalon, 'jalón con cable'], [jalon, 'poleas'], [trotadora, 'cardio'], [trotadora, ''],
+].map(([e, busca]) => calzaCon(e, busca)), [true, true, false, true, true, true, true, true]);
+
 // ---------- La rutina ----------
 
 const [listo, medias, pendiente] = ['terminada', 'en curso', 'pendiente'];
@@ -76,8 +85,8 @@ igual('Un día se pone en cualquier lugar sin mover los demás', [
 // ---------- Tiempo y mejoras ----------
 igual('El tiempo cuenta las reps y el descanso, aunque no esté programado', [
   { series: 3, reps: [10, 12], unidad: 'reps', escala: 'rir', descanso: 60 }, { series: 2, reps: [5, 5], unidad: 'reps', escala: 'rpe', descanso: null },
-  { series: 2, reps: [40, 40], unidad: 'seg', escala: 'rir', descanso: null },
-].map((p) => c.tiempoEstimado({ ...p, detalle: null, tipos: [] })), [324, 400, 260]);
+  { series: 2, reps: [40, 40], unidad: 'seg', escala: 'rir', descanso: null }, { series: 1, reps: [20, 20], unidad: 'min', escala: 'rpe', descanso: null },
+].map((p) => c.tiempoEstimado({ ...p, detalle: null, tipos: [] })), [324, 400, 260, 1200]);
 igual('Solo avisa cuando la mejor serie mejoró', [[[100, 5], [105, 5]], [[100, 5], [100, 6]], [[100, 5], [110, 3]], [[100, 5], [90, 8]], [[100, 5], [100, 5]]]
   .map((par) => c.mejora(...par.map(([kg, reps]) => [{ kg, reps, tipo: 'normal' }, { kg: 200, reps: 9, tipo: 'calentamiento' }]).reverse())), [{ kg: 5 }, { reps: 1 }, null, null, null]);
 
@@ -87,7 +96,8 @@ const ida = (filas) => c.juntarSeries(c.escribirSeries({ ...filas, escala: 'rpe'
 igual('En Excel, cada ejercicio ocupa una fila', [ida(variada), ida(leer([['', '5', '6'], ['', '', '7'], ['', '', '7,5']]))], [
   { series: 3, tipos: '', reps: '5/5/8-10', kg: '100/100/0', esfuerzo: '6-7-7' }, { series: 3, tipos: '', reps: '5', kg: '', esfuerzo: '6-7-7,5' }]);
 const vuelta = (filas) => c.leerSeries(c.separarSeries(Object.fromEntries(Object.entries(ida(filas)).map(([k, v]) => [k, String(v)]))), 'rpe');
-igual('Lo que sale a Excel vuelve igual', [vuelta(variada), vuelta(conTipos)], [variada, conTipos]);
+const cardio = leer([['', '20 min', '6'], ['', '10 min', '']]);
+igual('Lo que sale a Excel vuelve igual', [vuelta(variada), vuelta(conTipos), vuelta(cardio)], [variada, conTipos, cardio]);
 const separar = (valores) => { try { return c.separarSeries({ series: '3', tipos: '', reps: '5', kg: '', esfuerzo: '8', ...valores }).length; } catch (error) { return error.message; } };
 igual('Avisa si Excel cambió un valor a fecha o si sobran valores', [separar({}), separar({ reps: '46366' }), separar({ esfuerzo: '6-7-8-9' })],
   [3, 'Excel convirtió un valor en fecha. Ponle formato de texto a esa celda y escríbelo de nuevo.', 'hay más valores que series.']);
@@ -198,6 +208,11 @@ async function permisos() {
   const ordenar = (e) => Object.entries(e).sort();
   igual('Un ejercicio vuelve como se guardó, aunque esté eliminado de la biblioteca', ordenar((await leer(COACH)).ejercicios[id('02')]), ordenar(esperado));
   await db.exec(`delete from ejercicio_alternativas where ejercicio_id = '${id('02')}'; delete from ejercicios where id = '${id('02')}'`);
+
+  const enBiblioteca = async () => (await db.query(`select count(*)::int as n, count(*) filter (where medida = 'minutos')::int as cardio from ejercicios`)).rows[0];
+  const biblioteca = await enBiblioteca();
+  await db.exec(await (await fetch('../supabase/ejercicios.sql')).text());
+  igual('Cargar la biblioteca otra vez no repite nada', [biblioteca.cardio > 15, await enBiblioteca()], [true, biblioteca]);
 
   const marca = (n) => `select guardar_marca('${JSON.stringify({ id: id(n), alumnoId: A, ejercicioId: id('01'), kg: 182.5, fecha: '2026-06-14', detalle: 'Test' })}')`;
   await como(COACH, marca('81'));

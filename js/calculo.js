@@ -149,13 +149,14 @@ export function leerNumero(texto) {
   return Number(limpio);
 }
 
-// «5», «12-15» o «40 s»
+// «5», «12-15», «40 s» o «20 min»
 export function leerReps(texto) {
-  const m = /^(\d+)(?:\s*(?:-|a)\s*(\d+))?\s*(s|seg)?\.?$/i.exec(texto.trim());
+  const m = /^(\d+)(?:\s*(?:-|a)\s*(\d+))?\s*(s|seg|min)?\.?$/i.exec(texto.trim());
   if (!m) return null;
   const reps = [Number(m[1]), Number(m[2] ?? m[1])];
-  return reps[0] > 0 && reps[1] >= reps[0] ? { reps, unidad: m[3] ? 'seg' : 'reps' } : null;
+  return reps[0] > 0 && reps[1] >= reps[0] ? { reps, unidad: !m[3] ? 'reps' : /^m/i.test(m[3]) ? 'min' : 'seg' } : null;
 }
+export const sufijo = (unidad) => ({ seg: ' s', min: ' min' })[unidad] ?? '';
 
 const iguales = (lista) => new Set(lista.map((x) => JSON.stringify(x))).size <= 1;
 
@@ -186,13 +187,13 @@ export function leerSeries(filas, escala) {
     const leidas = leerReps(fila.reps);
     const kg = fila.kg ? leerNumero(fila.kg) : 0;
     const esfuerzo = fila.esfuerzo ? leerNumero(fila.esfuerzo.replace('%', '')) : null;
-    if (!leidas) falla(fila.reps ? 'no entendí las reps. Escribe por ejemplo 5, 12-15 o 40 s.' : 'faltan las reps.');
+    if (!leidas) falla(fila.reps ? 'no entendí las reps. Escribe por ejemplo 5, 12-15, 40 s o 20 min.' : 'faltan las reps.');
     if (kg === null) falla('no entendí los kilos.');
     if (fila.esfuerzo && (esfuerzo === null || esfuerzo > (escala === '%' ? 110 : 10))) falla(`no entendí el ${escala.toUpperCase()}.`);
     return { ...leidas, kg: kg || null, esfuerzo, tipo: fila.tipo };
   });
   const de = (campo) => series.map((s) => s[campo]);
-  if (!iguales(de('unidad'))) throw new Error('usa reps o segundos, pero no los dos.');
+  if (!iguales(de('unidad'))) throw new Error('usa lo mismo en todas las series: reps, segundos o minutos.');
   const pedidos = series.filter((s) => llevaEsfuerzo(s.tipo)).map((s) => s.esfuerzo);
   const primero = pedidos[0] ?? null;
   if (primero === null && !iguales(pedidos)) throw new Error(`falta el ${escala.toUpperCase()} de la primera serie.`);
@@ -244,7 +245,7 @@ export function escribirSeries(p) {
     const esfuerzo = llevaEsfuerzo(tipo) ? p.porcentaje ?? esfuerzoObjetivo(p, i + 1) : null;
     const fila = {
       kg: kg ? numero(kg) : arriba.kg ? '0' : '',
-      reps: `${reps[0] === reps[1] ? reps[0] : reps.join('-')}${p.unidad === 'seg' ? ' s' : ''}`,
+      reps: `${reps[0] === reps[1] ? reps[0] : reps.join('-')}${sufijo(p.unidad)}`,
       esfuerzo: esfuerzo === null ? '' : numero(esfuerzo),
     };
     llenas.push({ ...fila, tipo });
@@ -252,10 +253,11 @@ export function escribirSeries(p) {
   });
 }
 
-// Cuántos segundos toma un ejercicio. Sin descanso programado, se cuentan 3 minutos en fuerza y 1:30 en el resto.
+// Cuántos segundos toma un ejercicio. Sin descanso programado, se cuentan 3 minutos en fuerza, 1:30 en el resto y nada en cardio.
 export function tiempoEstimado(p) {
-  const descanso = p.descanso ?? (p.escala === 'rpe' ? 180 : 90);
-  return Array.from({ length: p.series }, (_, i) => pedido(p, i + 1).reps[1] * (p.unidad === 'seg' ? 1 : 4) + descanso).reduce((a, b) => a + b, 0);
+  const descanso = p.descanso ?? (p.unidad === 'min' ? 0 : p.escala === 'rpe' ? 180 : 90);
+  const cadaUna = { seg: 1, min: 60 }[p.unidad] ?? 4;
+  return Array.from({ length: p.series }, (_, i) => pedido(p, i + 1).reps[1] * cadaUna + descanso).reduce((a, b) => a + b, 0);
 }
 
 // En qué mejoró la mejor serie de hoy. Si no mejoró no dice nada, porque bajar la carga puede ser parte del plan.

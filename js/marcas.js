@@ -10,7 +10,9 @@ export function vistaMarcas(alumnoId) {
   const alumno = datos.alumno(alumnoId);
   const marcas = datos.marcas(alumnoId);
   const hoy = isoLocal(new Date());
-  const catalogo = Object.entries(datos.ejercicios).filter(([, e]) => !e.archivado).sort(([, a], [, b]) => a.nombre.localeCompare(b.nombre));
+  const catalogo = Object.entries(datos.ejercicios).filter(([, e]) => !e.archivado && !e.medida).sort(([, a], [, b]) => a.nombre.localeCompare(b.nombre));
+  const suyos = new Set(datos.diasDe(alumnoId).flatMap((d) => d.prescripciones.map((p) => p.ejercicioId)));
+  const opciones = (titulo, lista) => `<optgroup label="${titulo}">${lista.map(([id, e]) => `<option value="${id}">${texto(e.nombre)}</option>`).join('')}</optgroup>`;
   return `
     ${barra(`${alumno.nombre}: 1RM probados`, 'alumnos')}
     <main class="panel dos">
@@ -24,7 +26,7 @@ export function vistaMarcas(alumnoId) {
           <h2>Anotar un 1RM</h2>
           <form class="ficha" data-accion="guardarMarca" data-alumno="${alumnoId}">
             <label>Movimiento <select name="ejercicio" required><option value="">Elige uno</option>
-              ${catalogo.map(([id, e]) => `<option value="${id}">${texto(e.nombre)}</option>`).join('')}</select></label>
+              ${opciones('De su rutina', catalogo.filter(([id]) => suyos.has(id)))}${opciones('Otros', catalogo.filter(([id]) => !suyos.has(id)))}</select></label>
             <label>Kilos <input name="kg" inputmode="decimal" autocomplete="off" required></label>
             <label>Fecha <input name="fecha" type="date" value="${hoy}" max="${hoy}" required></label>
             <label>Dónde fue (opcional) <input name="detalle" placeholder="Test o competencia"></label>
