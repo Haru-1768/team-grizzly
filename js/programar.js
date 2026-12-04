@@ -47,7 +47,7 @@ export function vistaEditar(ruta, id) {
       ${masOpciones('opciones-dia', 'Opciones del día', `
         <button data-accion="descartar">Descartar cambios</button>
         ${e.existe ? `<button data-accion="borrarDias" data-dias="${e.id}">Eliminar día</button>` : ''}`)}
-      <button class="principal" data-accion="guardarDia">Guardar día</button>`)}
+      <button class="principal" data-accion="guardarDia">Guardar día</button>`, `ficha/${e.alumnoId}`)}
     <main class="panel dos editor">
       <div class="columna">
         <section class="linea">${general('foco', 'Nombre del día')}${general('bloque', 'Bloque')}${general('semana', 'Semana', 'number')}${general('numero', 'Día', 'number')}</section>
@@ -223,7 +223,7 @@ export function vistaEjercicios(id, origen) {
     <fieldset><legend>${titulo}</legend><div>${opciones.map(([v, t]) => `
       <label><input type="checkbox" name="${campo}" value="${texto(v)}" ${e[campo]?.includes(v) ? 'checked' : ''}> ${texto(t)}</label>`).join('')}</div></fieldset>`;
   return `
-    ${barra(nuevo ? 'Ejercicio personalizado' : e.nombre, 'ejercicios')}
+    ${barra(nuevo ? 'Ejercicio personalizado' : e.nombre, 'ejercicios', '', origen && edicion ? edicion.de : 'ejercicios')}
     <main class="panel dos">
       <div class="columna">
         <section>

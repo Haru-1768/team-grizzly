@@ -14,10 +14,9 @@ export function vistaMarcas(alumnoId) {
   const suyos = new Set(datos.diasDe(alumnoId).flatMap((d) => d.prescripciones.map((p) => p.ejercicioId)));
   const opciones = (titulo, lista) => `<optgroup label="${titulo}">${lista.map(([id, e]) => `<option value="${id}">${texto(e.nombre)}</option>`).join('')}</optgroup>`;
   return `
-    ${barra(`${alumno.nombre}: 1RM probados`, 'alumnos')}
+    ${barra(`${alumno.nombre}: 1RM probados`, 'alumnos', '', `ficha/${alumnoId}`)}
     <main class="panel dos">
       <div class="columna">
-        <p><a href="#/ficha/${alumnoId}">Ver sus semanas</a></p>
         ${[...new Set(marcas.map((m) => m.ejercicioId))].map((id) => movimiento(alumnoId, id, marcas.filter((m) => m.ejercicioId === id))).join('')
           || '<section><p>Todavía no hay ningún 1RM anotado.</p></section>'}
       </div>

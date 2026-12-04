@@ -7,7 +7,8 @@ export const texto = (t) =>
 
 const largo = new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
 const corto = new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'short' });
-export const fechaLarga = (f) => largo.format(f).replace(/^./, (c) => c.toUpperCase());
+export const mayuscula = (t) => t.replace(/^./, (c) => c.toUpperCase());
+export const fechaLarga = (f) => mayuscula(largo.format(f));
 export const fechaCorta = (f) => corto.format(f);
 export const fechaCompleta = (f) => `${corto.format(f)} ${f.getFullYear()}`;
 
@@ -71,6 +72,9 @@ export function resultado(s, unidad) {
 export const conEsfuerzo = (s, unidad) =>
   resultado(s, unidad) + (s.esfuerzo === null ? '' : ` ${s.escala === 'rpe' ? '@' : 'RIR '}${numero(s.esfuerzo)}`);
 
+export const diaSemana = (f) => (f.getDay() + 6) % 7; // el lunes es el 0
+export const lunesDe = (f) => new Date(f.getFullYear(), f.getMonth(), f.getDate() - diaSemana(f));
+
 // Fecha como la guarda la base de datos: 2026-12-03
 export const isoLocal = (f) => `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
 
@@ -91,7 +95,7 @@ export function estadoNube() {
 
 export const icono = (trazo) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${trazo}"/></svg>`;
 export const paginas = [
-  ['entrenador', 'Sesiones', 'M6 4h12v17H6zM9 4V2.5h6V4M9 13l2 2 4-4'],
+  ['entrenador', 'Inicio', 'M4 11l8-7 8 7v9.5h-5.5V14h-5v6.5H4z'],
   ['alumnos', 'Alumnos', 'M12.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5c2 .8 3 2.6 3 5.5'],
   ['ejercicios', 'Ejercicios', 'M7 6v12M3.5 9v6M17 6v12M20.5 9v6M7 12h10'],
 ];
@@ -101,6 +105,8 @@ export const personales = [
   ['semana', 'Mi semana', 'M4 5h16v15H4zM4 10h16M8 2.5v5M16 2.5v5'],
   ['amigos', 'Amigos', 'M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 21c0-4.5 3-7 7-7s7 2.5 7 7M19 7v6M16 10h6'],
 ];
+export const entrenamiento = ['', 'Entrenamiento', paginas.at(-1)[2]];
+export const ajustes = ['ajustes', 'Ajustes', 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM10.3 2.5h3.4l.6 2.7 1.9 1.1 2.6-.9 1.7 2.9-2 1.9v2.2l2 1.9-1.7 2.9-2.6-.9-1.9 1.1-.6 2.7h-3.4l-.6-2.7-1.9-1.1-2.6.9-1.7-2.9 2-1.9v-2.2l-2-1.9 1.7-2.9 2.6.9 1.9-1.1z'];
 export const salida = icono('M14 4h6v16h-6M4 12h11M11 8l4 4-4 4');
 
 export const miNombre = () => datos.personal.yo.apodo ?? datos.yo.nombre;
@@ -122,10 +128,31 @@ export const enlaces = (lista, activo) => lista.map(([ruta, t, trazo]) => `
   <a href="#/${ruta}" ${ruta === activo ? 'aria-current="page"' : ''}>${icono(trazo)}${t}${
     ruta === 'amigos' && solicitudes() ? `<b class="nuevas">${solicitudes()}<span class="oculto"> por responder</span></b>` : ''}</a>`).join('');
 
-// Abre el menú lateral. El punto avisa que alguien quiere seguirte.
-export const botonMenu = () => `
+// La barra de abajo, como la de una app. El entrenador la ve solo en el celular.
+export const pestanas = (activa) => (datos.esDemo ? '' : `
+  <nav class="pestanas" aria-label="Secciones">${enlaces([...(datos.yo.rol === 'entrenador' ? paginas : [entrenamiento, ...personales.slice(1)]), personales[0]], activa)}</nav>`);
+
+// Una fila que lleva a otra pantalla.
+export const filaEnlace = (ruta, nombre, trazo, detalle = '') => `
+  <li><a href="${ruta.includes(':') ? ruta : `#/${ruta}`}">${icono(trazo)}<span>${nombre}${detalle ? `<small>${texto(detalle)}</small>` : ''}</span>${icono('M9 5l7 7-7 7')}</a></li>`;
+
+const botonVolver = (ruta) => `<a class="volver" href="#/${ruta}" aria-label="Volver">${icono('M15 5l-7 7 7 7')}</a>`;
+
+// Una pantalla que sirve para el alumno y para el entrenador: cambia lo que la rodea.
+export const marco = (titulo, ruta, contenido, volver, botones = '') => (datos.yo.rol === 'entrenador' ? `
+  ${barra(titulo, ruta, botones, volver)}<main class="panel personal">${contenido}</main>` : `
+  <header class="cabecera">
+    ${volver ? botonVolver(volver) : botonMenu(ruta === 'perfil')}
+    <h1>${texto(titulo)}</h1>
+    ${botones}
+  </header>
+  <main class="sesion personal">${estadoNube()}${contenido}</main>
+  ${pestanas(ruta)}`);
+
+// Abre el menú lateral. El punto avisa que alguien quiere seguirte. En el perfil no repite la foto.
+export const botonMenu = (sinFoto = datos.esDemo) => `
   <button class="abrir-menu" id="abrir-menu" aria-label="Abrir el menú${solicitudes() ? ', tienes solicitudes' : ''}" aria-controls="cajon" aria-expanded="false">${
-    datos.esDemo ? icono('M4 6h16M4 12h16M4 18h16') : avatar(miNombre())}${solicitudes() ? '<i></i>' : ''}</button>`;
+    sinFoto ? icono('M4 6h16M4 12h16M4 18h16') : avatar(miNombre())}${solicitudes() ? '<i></i>' : ''}</button>`;
 
 // El botón ⋮ con lo que se puede hacer.
 export const masOpciones = (id, etiqueta, botones) => `
@@ -133,15 +160,16 @@ export const masOpciones = (id, etiqueta, botones) => `
   <div class="mas-menu" id="${id}-menu" popover>${botones}</div>`;
 
 // Menú y encabezado de las pantallas del entrenador. En «botones» va lo que se puede hacer en esa pantalla.
-export const barra = (titulo, activo, botones = '') => `
+export const barra = (titulo, activo, botones = '', volver = '') => `
   <nav class="menu">
     <img src="img/icono-192.png" alt="Team Grizzly" width="112" height="112">
-    ${enlaces([...paginas, ...(datos.esDemo ? [] : personales)], activo)}
+    ${enlaces([...paginas, ...(datos.esDemo ? [] : [...personales, ajustes])], activo)}
     ${datos.esDemo ? `<a href="#/">${salida}Volver</a>` : `<button data-accion="salir">${salida}Salir</button>`}
   </nav>
   <header class="barra">
-    ${botonMenu()}
+    ${volver ? botonVolver(volver) : botonMenu()}
     <h1>${texto(titulo)}</h1>
     ${botones}
     ${estadoNube()}
-  </header>`;
+  </header>
+  ${pestanas(activo)}`;

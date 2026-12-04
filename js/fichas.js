@@ -2,9 +2,10 @@
 import { acciones, datos, sincronizar } from './almacen.js';
 import { edad } from './calculo.js';
 import { rpc } from './nube.js';
-import { listaSemana } from './perfil.js';
-import { seccionRespaldo } from './respaldo.js';
-import { barra, fechaLarga, racha, texto } from './util.js';
+import { miniatura } from './figuras.js';
+import { fila, listaSemana } from './perfil.js';
+import { graficoDe, ultimasMedidas } from './progreso.js';
+import { avatar, barra, fechaCorta, fechaLarga, filaEnlace, icono, racha, texto } from './util.js';
 
 function compartir(mensaje, ruta) {
   const enlace = `${location.origin}${location.pathname}#/${ruta}`;
@@ -16,13 +17,7 @@ function compartir(mensaje, ruta) {
 export const vistaAlumnos = () => `
   ${barra('Alumnos', 'alumnos')}
   <main class="panel">
-    <section>
-      ${datos.alumnos.length ? `<ul class="filas">${datos.alumnos.map((a) => {
-        const { semanas, actual } = datos.rutina(a.id);
-        return `<li><a href="#/ficha/${a.id}"><span class="mini">${texto(a.nombre[0])}</span><b>${texto(a.nombre)}</b><span>${texto(a.disciplina)}</span>
-          <span>${semanas.length ? `Va en ${texto(nombreSemana(semanas[actual][0]))}` : 'Sin programación'}</span></a></li>`;
-      }).join('')}</ul>` : '<p>Todavía no hay alumnos. Invita al primero.</p>'}
-    </section>
+    ${datos.alumnos.length ? `<ul class="equipo">${datos.alumnos.map(enEquipo).join('')}</ul>` : ''}
     ${datos.esDemo ? '' : `
     <section>
       <h2>Invitar a un alumno</h2>
@@ -36,8 +31,22 @@ export const vistaAlumnos = () => `
           ${compartir(`Hola ${i.nombre}, crea tu cuenta de Team Grizzly aquí:`, `invitacion/${i.codigo}`)}</p>`).join('')}
       <p>Cada enlace sirve para una sola cuenta y dura 7 días.</p>
     </section>`}
-    ${seccionRespaldo()}
   </main>`;
+
+function enEquipo(a) {
+  const { semanas, actual } = datos.rutina(a.id);
+  const dias = semanas[actual];
+  const listos = dias?.filter((d) => datos.sesion(d.id).terminada).length;
+  const [ultimo] = datos.entrenados(a.id);
+  const x = datos.personal.alumnos[a.id];
+  return `
+    <li><a href="#/ficha/${a.id}">
+      <span class="persona">${avatar(a.nombre)}<span><b>${texto(a.nombre)}</b>${texto(a.disciplina)}</span></span>
+      ${dias ? `<span><b>${listos} de ${dias.length}</b> días de ${texto(nombreSemana(dias[0]))}</span><progress max="${dias.length}" value="${listos}" aria-hidden="true"></progress>`
+        : '<mark>Sin programación</mark>'}
+      <span class="pie">${x ? racha(x.racha) : ''}<span>${ultimo ? `Entrenó el ${fechaCorta(ultimo.fecha)}` : 'Todavía no entrena'}</span></span>
+    </a></li>`;
+}
 
 const sinEmpezar = (d) => datos.sesion(d.id).estado === 'pendiente';
 const nombreSemana = (d) => `${d.bloque}, semana ${d.semana}`;
@@ -48,14 +57,18 @@ export function estadoDia(d) {
   return `${{ terminada: 'Listo', 'en curso': 'A medias', pendiente: 'Pendiente' }[estado]}${inicio ? `. ${fechaLarga(inicio)}` : ''}`;
 }
 
-const rutina = (d, i) => `
-  <div class="rutina">
-    <a href="#/entrenador/${d.id}"><b>Día ${i + 1}: ${texto(d.foco)}</b><span>${estadoDia(d)}</span>
-      <span>${[...new Set(d.prescripciones.map((p) => texto(datos.ejercicios[p.ejercicioId].nombre)))].join(', ')}</span></a>
-    ${sinEmpezar(d) ? `<div>
-      <a class="enlace" href="#/editar/${d.id}">Editar ejercicios</a>
-      <button class="enlace" data-accion="borrarDias" data-dias="${d.id}">Eliminar día</button></div>` : ''}
-  </div>`;
+function rutina(d, i) {
+  const suyos = [...new Set(d.prescripciones.map((p) => datos.ejercicios[p.ejercicioId]))];
+  return `
+    <div class="rutina ${sinEmpezar(d) ? '' : 'empezada'}">
+      <a href="#/entrenador/${d.id}"><span>Día ${i + 1}. <i>${estadoDia(d)}</i></span><b>${texto(d.foco)}</b>
+        <span class="dibujos-dia">${suyos.slice(0, 4).map(miniatura).join('')}${suyos.length > 4 ? `<span class="mini">+${suyos.length - 4}</span>` : ''}</span>
+        <span>${suyos.map((e) => texto(e.nombre)).join(', ')}</span></a>
+      ${sinEmpezar(d) ? `<div>
+        <a class="secundario" href="#/editar/${d.id}">Editar ejercicios</a>
+        <button class="secundario" data-accion="borrarDias" data-dias="${d.id}">Eliminar día</button></div>` : ''}
+    </div>`;
+}
 
 function carpeta(dias, abierta) {
   const libres = dias.filter(sinEmpezar);
@@ -78,10 +91,8 @@ function personal(id) {
   return x ? `
     <section>
       <h2>Su perfil</h2>
-      ${x.apodo ? `<p>Nickname: <b>${texto(x.apodo)}</b></p>` : ''}
-      <p>${racha(x.racha)}</p>
-      ${x.nacimiento ? `<p>Edad: <b>${edad(x.nacimiento)} años</b></p>` : ''}
-      ${x.sexo ? `<p>Sexo: <b>${x.sexo}</b></p>` : ''}
+      <ul class="datos">${fila('Nickname', x.apodo)}${fila('Edad', x.nacimiento && `${edad(x.nacimiento)} años`)}${fila('Sexo', x.sexo)}${
+        ultimasMedidas(x.medidas).map(([m, valor, fecha]) => fila(`${m}, ${fecha}`, valor)).join('')}</ul>
       ${x.semana.some((hacer) => hacer.length) ? `<details data-semana="semana de ${id}"><summary>Su semana</summary>${listaSemana(x.semana)}</details>` : ''}
     </section>` : '';
 }
@@ -89,11 +100,7 @@ function personal(id) {
 const respuestas = ({ respuestas: r }) => (r === undefined ? '' : `
   <section>
     <h2>Sobre su entrenamiento</h2>
-    ${r ? `
-      <p>Objetivo: <b>${texto(r.objetivo)}</b></p>
-      <p>Experiencia: <b>${texto(r.experiencia)}</b></p>
-      <p>Días por semana: <b>${r.dias}</b></p>
-      <p>Gimnasio: <b>${texto(r.gimnasio)}</b></p>` : '<p>Va a responder unas preguntas la próxima vez que abra la app.</p>'}
+    ${r ? `<ul class="datos">${fila('Objetivo', r.objetivo)}${fila('Experiencia', r.experiencia)}${fila('Días por semana', String(r.dias))}${fila('Gimnasio', r.gimnasio)}</ul>` : '<p>Va a responder unas preguntas la próxima vez que abra la app.</p>'}
   </section>`);
 
 export function vistaFicha(alumnoId) {
@@ -102,7 +109,9 @@ export function vistaFicha(alumnoId) {
   const anteriores = semanas.slice(0, actual).reverse();
   const ultima = semanas.at(-1)?.[0].semana;
   return `
-    ${barra(alumno.nombre, 'alumnos')}
+    ${barra(alumno.nombre, 'alumnos', `
+      ${semanas.length ? `<button class="secundario" data-accion="copiarSemana" data-alumno="${alumnoId}">Copiar la semana ${ultima} como semana ${ultima + 1}</button>` : ''}
+      <a class="principal" href="#/nuevo/${alumnoId}">Agregar día</a>`, 'alumnos')}
     <main class="panel dos">
       <div class="columna">
         ${semanas.slice(actual).map((dias, i) => carpeta(dias, !i)).join('')}
@@ -110,12 +119,18 @@ export function vistaFicha(alumnoId) {
         ${semanas.length ? '' : '<section><p>Este alumno todavía no tiene programación. Agrega su primer día.</p></section>'}
       </div>
       <aside class="lado">
-        <section class="opciones">
-          <a class="principal" href="#/nuevo/${alumnoId}">Agregar día</a>
-          ${semanas.length ? `<button class="secundario" data-accion="copiarSemana" data-alumno="${alumnoId}">Copiar la semana ${ultima} como semana ${ultima + 1}</button>` : ''}
-          <a class="secundario" href="#/marcas/${alumnoId}">1RM probados</a>
-          ${datos.esDemo ? '' : `<a class="secundario" href="#/historial/${alumnoId}">Historial de movimientos</a>
-          <a class="secundario" href="#/excel/${alumnoId}">Descargar o subir Excel</a>${claveOlvidada(alumno)}`}
+        <section>
+          <p class="persona">${avatar(alumno.nombre)}<span><b>${texto(alumno.disciplina)}</b>${datos.personal.alumnos[alumnoId] ? racha(datos.personal.alumnos[alumnoId].racha) : ''}</span></p>
+        </section>
+        ${graficoDe(alumnoId)}
+        <section class="ajustes">
+          <ul>
+            ${filaEnlace(`marcas/${alumnoId}`, '1RM probados', 'M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4.5 3.5 5M17 6h3c0 3-1 4.5-3.5 5M12 14v5M8 20h8')}
+            ${datos.esDemo ? '' : `
+              ${filaEnlace(`historial/${alumnoId}`, 'Historial de movimientos', 'M12 7v5l3.5 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0')}
+              ${filaEnlace(`excel/${alumnoId}`, 'Descargar o subir Excel', 'M5 3h10l4 4v14H5zM9 11l6 7M15 11l-6 7')}
+              ${claveOlvidada(alumno)}`}
+          </ul>
         </section>
         ${respuestas(alumno)}
         ${personal(alumnoId)}
@@ -126,9 +141,9 @@ export function vistaFicha(alumnoId) {
 let recuperacion = null; // el último enlace creado para cambiar una contraseña
 
 const claveOlvidada = (alumno) => (recuperacion?.alumno === alumno.id
-  ? `<p class="invitacion">Este enlace sirve una vez y dura 24 horas.
-      ${compartir(`Hola ${alumno.nombre}, elige tu contraseña nueva de Team Grizzly aquí:`, `clave/${recuperacion.codigo}`)}</p>`
-  : `<p><button class="enlace" data-accion="recuperar" data-alumno="${alumno.id}">Crear enlace para cambiar su contraseña</button></p>`);
+  ? `<li><p class="invitacion">Este enlace sirve una vez y dura 24 horas.
+      ${compartir(`Hola ${alumno.nombre}, elige tu contraseña nueva de Team Grizzly aquí:`, `clave/${recuperacion.codigo}`)}</p></li>`
+  : `<li><button data-accion="recuperar" data-alumno="${alumno.id}">${icono('M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3')}<span>Crear enlace para cambiar su contraseña</span></button></li>`);
 
 export const accionesFichas = {
   async invitar(_, f) {

@@ -64,6 +64,13 @@ const tipos = {
     llave: 'respuestas', nube: 'guardar_respuestas',
     local: (d) => { base.alumnos = base.alumnos.map((a) => (a.id === quien ? { ...a, respuestas: d } : a)); },
   },
+  medida: {
+    llave: 'medida', nube: 'guardar_medida',
+    local: (d) => {
+      const otras = (base.personal.yo.medidas ?? []).filter((m) => m.que !== d.que || m.fecha !== d.fecha);
+      base.personal.yo.medidas = (d.valor ? [...otras, d] : otras).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    },
+  },
   semana: { llave: 'semana', nube: 'guardar_semana', local: (d) => { base.personal.yo.semana[d.dia - 1] = d.hacer; } },
   revision: { llave: 'revision', nube: 'guardar_revision', local: (d) => { base.sesiones[d.diaId] = { ...base.sesiones[d.diaId], revisada: true }; } },
   ejercicio: { llave: 'ejercicio', nube: 'guardar_ejercicio', local: (d) => { base.ejercicios[d.id] = d; } },
@@ -72,7 +79,7 @@ const tipos = {
   marca: { llave: 'marca', nube: 'guardar_marca', local: (d) => { base.marcas = [...base.marcas.filter((x) => x.id !== d.id), d]; } },
   borrarMarca: { llave: 'marca', nube: 'borrar_marca', local: (d) => { base.marcas = base.marcas.filter((x) => x.id !== d.id); } },
 };
-const delAlumno = ['serie', 'borrarSerie', 'sesion', 'respuestas', 'semana'];
+const delAlumno = ['serie', 'borrarSerie', 'sesion', 'respuestas', 'semana', 'medida'];
 let espera;
 
 function cambiar(tipo, id, valores) {
@@ -215,6 +222,12 @@ export const datos = {
 
   borrador: (c) => estado.borradores[c] || {},
 
+  // Cuántos segundos duró un entrenamiento. Este dispositivo lo mide completo; la nube, desde la primera serie.
+  duracion(diaId) {
+    const medido = Object.values(estado.tiempos[diaId]?.ejercicios ?? {}).reduce((a, b) => a + b, 0) / 1000;
+    return Math.max(medido, base.sesiones[diaId]?.segundos ?? 0);
+  },
+
   // Cuánto lleva cada ejercicio de una sesión, en milisegundos. Queda solo en este dispositivo.
   tiempo: (diaId) => estado.tiempos[diaId],
   entrenando: (diaId) => Date.now() - estado.tiempos[diaId]?.ultima < HORA,
@@ -279,6 +292,8 @@ export const acciones = {
   guardarRespuestas: (r) => cambiar('respuestas', quien, r),
   // El lunes es el 0.
   guardarSemana: (dia, hacer) => cambiar('semana', dia, { dia: dia + 1, hacer }),
+  // Sin valor, borra lo anotado ese día.
+  guardarMedida: (m) => cambiar('medida', `${m.que}|${m.fecha}`, m),
   marcarRevisada: (diaId) => cambiar('revision', diaId, { diaId }),
   guardarEjercicio: (e) => cambiar('ejercicio', e.id, e),
   guardarDia: (d) => cambiar('dia', d.id, d),

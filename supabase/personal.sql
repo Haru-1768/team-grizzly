@@ -25,18 +25,30 @@ create table seguidos (
   check (seguidor <> seguido)
 );
 
+-- Peso y medidas del cuerpo. Solo las ven esa persona y el entrenador.
+create table medidas (
+  persona_id uuid references perfiles (id) on delete cascade,
+  fecha date check (fecha > '1900-01-01'),
+  que text check (que in ('Peso', 'Grasa', 'Cintura', 'Cadera', 'Pecho', 'Brazo', 'Muslo', 'Pantorrilla')),
+  valor numeric(4, 1) not null check (valor > 0),
+  primary key (persona_id, que, fecha)
+);
+
 alter table datos_personales enable row level security;
 alter table semana_propia enable row level security;
 alter table seguidos enable row level security;
-revoke all on datos_personales, semana_propia, seguidos from anon, authenticated;
-grant select, insert, update, delete on datos_personales, semana_propia to authenticated;
+alter table medidas enable row level security;
+revoke all on datos_personales, semana_propia, seguidos, medidas from anon, authenticated;
+grant select, insert, update, delete on datos_personales, semana_propia, medidas to authenticated;
 grant select, insert, delete, update (aceptado) on seguidos to authenticated;
 
 create policy entrenador on datos_personales to authenticated using (es_entrenador()) with check (es_entrenador());
 create policy entrenador on semana_propia to authenticated using (es_entrenador()) with check (es_entrenador());
+create policy entrenador on medidas to authenticated using (es_entrenador()) with check (es_entrenador());
 create policy entrenador on seguidos to authenticated using (es_entrenador()) with check (es_entrenador());
 create policy propios on datos_personales to authenticated using (persona_id = auth.uid()) with check (persona_id = auth.uid());
 create policy propia on semana_propia to authenticated using (persona_id = auth.uid()) with check (persona_id = auth.uid());
+create policy propias on medidas to authenticated using (persona_id = auth.uid()) with check (persona_id = auth.uid());
 -- Un alumno no puede agregarse como seguidor: pasa por la función seguir, que lo deja esperando respuesta.
 create policy ver on seguidos for select to authenticated using (auth.uid() in (seguidor, seguido));
 create policy aceptar on seguidos for update to authenticated using (seguido = auth.uid()) with check (seguido = auth.uid());
@@ -68,6 +80,12 @@ language sql stable set search_path = '' as $$
       from generate_series(1, 7) n left join public.semana_propia s on s.persona_id = persona and s.dia = n))
 $$;
 
+create function medidas_de(persona uuid) returns jsonb
+language sql stable set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('fecha', fecha, 'que', que, 'valor', valor) order by fecha desc), '[]')
+  from public.medidas where persona_id = persona
+$$;
+
 -- Corre con permisos completos para poder leer a los amigos, así que aquí se decide qué sale de cada uno.
 create function personal(p jsonb) returns jsonb
 language sql stable security definer set search_path = '' as $$
@@ -75,7 +93,9 @@ language sql stable security definer set search_path = '' as $$
     'yo', public.tarjeta(auth.uid()) || jsonb_build_object(
       'correo', (select email from auth.users where id = auth.uid()),
       'nacimiento', (select nacimiento from public.datos_personales where persona_id = auth.uid()),
-      'sexo', (select sexo from public.datos_personales where persona_id = auth.uid())),
+      'sexo', (select sexo from public.datos_personales where persona_id = auth.uid()),
+      'medidas', public.medidas_de(auth.uid()),
+      'entrenos', (select count(distinct s.id) from public.sesiones s join public.series y on y.sesion_id = s.id where s.alumno_id = auth.uid())),
     'sigo', (
       select coalesce(jsonb_agg(jsonb_build_object('id', s.seguido, 'apodo', x.apodo, 'aceptado', s.aceptado)
         || case when s.aceptado then public.tarjeta(s.seguido) else '{}' end order by lower(x.apodo)), '[]')
@@ -84,7 +104,8 @@ language sql stable security definer set search_path = '' as $$
       select coalesce(jsonb_agg(jsonb_build_object('id', s.seguidor, 'apodo', x.apodo, 'aceptado', s.aceptado) order by lower(x.apodo)), '[]')
       from public.seguidos s left join public.datos_personales x on x.persona_id = s.seguidor where s.seguido = auth.uid()),
     'alumnos', (
-      select coalesce(jsonb_object_agg(f.id, public.tarjeta(f.id) || jsonb_build_object('nacimiento', x.nacimiento, 'sexo', x.sexo)), '{}')
+      select coalesce(jsonb_object_agg(f.id, public.tarjeta(f.id) || jsonb_build_object(
+        'nacimiento', x.nacimiento, 'sexo', x.sexo, 'medidas', public.medidas_de(f.id))), '{}')
       from public.perfiles f left join public.datos_personales x on x.persona_id = f.id
       where f.rol = 'alumno' and public.es_entrenador())
   )
@@ -109,6 +130,19 @@ language sql set search_path = '' as $$
   values (auth.uid(), (p ->> 'dia')::int, array(select jsonb_array_elements_text(p -> 'hacer')))
   on conflict (persona_id, dia) do update set hacer = excluded.hacer
 $$;
+
+-- Sin valor, borra lo anotado ese día.
+create function guardar_medida(p jsonb) returns void
+language plpgsql set search_path = '' as $$
+begin
+  if p ->> 'valor' is null then
+    delete from public.medidas where persona_id = auth.uid() and que = p ->> 'que' and fecha = (p ->> 'fecha')::date;
+  else
+    insert into public.medidas (persona_id, fecha, que, valor)
+    values (auth.uid(), (p ->> 'fecha')::date, p ->> 'que', (p ->> 'valor')::numeric)
+    on conflict (persona_id, que, fecha) do update set valor = excluded.valor;
+  end if;
+end $$;
 
 -- Se busca por el nickname exacto, así que nadie puede sacar una lista de personas.
 create function seguir(p jsonb) returns void
@@ -140,7 +174,7 @@ language sql set search_path = '' as $$
     and auth.uid() in (seguidor, seguido)
 $$;
 
-revoke execute on function racha(uuid), tarjeta(uuid), personal(jsonb), guardar_personal(jsonb), guardar_semana(jsonb),
+revoke execute on function racha(uuid), tarjeta(uuid), medidas_de(uuid), personal(jsonb), guardar_personal(jsonb), guardar_semana(jsonb), guardar_medida(jsonb),
   seguir(jsonb), aceptar(jsonb), dejar(jsonb) from public, anon;
-grant execute on function racha(uuid), tarjeta(uuid), personal(jsonb), guardar_personal(jsonb), guardar_semana(jsonb),
+grant execute on function racha(uuid), tarjeta(uuid), medidas_de(uuid), personal(jsonb), guardar_personal(jsonb), guardar_semana(jsonb), guardar_medida(jsonb),
   seguir(jsonb), aceptar(jsonb), dejar(jsonb) to authenticated;

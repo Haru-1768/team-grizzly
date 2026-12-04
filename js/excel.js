@@ -130,9 +130,8 @@ function armarDia(alumnoId, { filas, numeroDia, ...g }, todos, errores) {
 export function vistaExcel(alumnoId) {
   const alumno = datos.alumno(alumnoId);
   return `
-    ${barra(`${alumno.nombre}: Excel`, 'alumnos')}
+    ${barra(`${alumno.nombre}: Excel`, 'alumnos', '', `ficha/${alumnoId}`)}
     <main class="panel">
-      <p><a href="#/ficha/${alumnoId}">Ver sus semanas</a></p>
       <section>
         <h2>Descargar</h2>
         <p>Trae su programación, su historial serie por serie y sus 1RM probados.</p>

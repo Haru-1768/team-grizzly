@@ -43,8 +43,12 @@ $$;
 create function leer_todo(p jsonb) returns jsonb
 language sql stable set search_path = '' as $$
   with sesiones as (
-    select s.*, coalesce((select min(y.guardada_en) from public.series y where y.sesion_id = s.id), s.terminada_en) as inicio
-    from public.sesiones s
+    select s.*, coalesce(t.inicio, s.terminada_en) as inicio, t.segundos
+    from public.sesiones s cross join lateral (
+      -- Una pausa de más de una hora no cuenta como entrenamiento.
+      select min(p.guardada_en) as inicio, round(extract(epoch from sum(p.pausa) filter (where p.pausa < interval '1 hour'))) as segundos
+      from (select y.guardada_en, y.guardada_en - lag(y.guardada_en) over (order by y.guardada_en) as pausa from public.series y where y.sesion_id = s.id) p
+    ) t
   ), semanas as (
     select d.bloque_id, d.semana, max(s.inicio) as ultima
     from public.dias d join sesiones s on s.dia_id = d.id group by d.bloque_id, d.semana
@@ -92,7 +96,7 @@ language sql stable set search_path = '' as $$
       from dias d),
     'sesiones', (
       select coalesce(jsonb_object_agg(s.dia_id, jsonb_build_object(
-        'nota', s.nota, 'terminada', s.terminada_en is not null, 'inicio', s.inicio,
+        'nota', s.nota, 'terminada', s.terminada_en is not null, 'inicio', s.inicio, 'segundos', s.segundos,
         'revisada', coalesce(r.revisada_en >= s.terminada_en, false))), '{}')
       from sesiones s join dias d on d.id = s.dia_id
       left join public.revisiones r on r.sesion_id = s.id),

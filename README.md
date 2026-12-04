@@ -55,8 +55,9 @@ Necesitan internet, porque descargan una base de datos que corre dentro del nave
 |---|---|
 | `js/alumno.js` | La rutina del alumno y su entrenamiento |
 | `js/cajon.js` | El menú lateral que sigue el dedo |
-| `js/perfil.js` | Perfil, semana de lunes a domingo y amigos |
-| `js/entrenador.js` | Revisión de sesiones |
+| `js/perfil.js` | Perfil, ajustes, semana de lunes a domingo y amigos |
+| `js/progreso.js` | Gráfico, entrenamientos hechos, estadísticas, medidas y calendario |
+| `js/entrenador.js` | Inicio con la pizarra del equipo y revisión de sesiones |
 | `js/fichas.js` | Alumnos y sus semanas |
 | `js/programar.js` | Editor de un día y biblioteca de ejercicios |
 | `js/descanso.js` | Cuenta regresiva entre series |

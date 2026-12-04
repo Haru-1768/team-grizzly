@@ -270,6 +270,18 @@ async function permisos() {
   igual('B puede quitar a A, y A puede volver a pedirlo', [await campos(), await pedir(A, 'seguir', { apodo: 'Puma' }), await campos()], [[], 'listo', [['aceptado', 'apodo', 'id']]]);
   igual('Sin iniciar sesión no se ve ningún perfil', await como(null, `select personal('{}')`), 'rechazado');
 
+  const medida = { que: 'Peso', fecha: '2026-11-02', valor: 72.5 };
+  await pedir(B, 'guardar_medida', { ...medida, valor: 73 });
+  await pedir(B, 'guardar_medida', medida);
+  await pedir(B, 'guardar_medida', { ...medida, que: 'Cintura', valor: 80 });
+  await pedir(B, 'guardar_medida', { ...medida, que: 'Cintura', valor: null });
+  igual('B anota, corrige y borra sus medidas, y el entrenador las recibe', [(await personal(B)).yo.medidas, (await personal(COACH)).alumnos[B].medidas].map((m) => m.map(ordenar)), [[ordenar(medida)], [ordenar(medida)]]);
+  igual('A no ve ni cambia las medidas de B, ni siendo su amigo', [
+    await como(A, 'select * from medidas'), (await comoPersona(db, A, `select medidas_de('${B}') as r`)).rows[0].r, (await personal(A)).yo.medidas,
+    await como(A, 'delete from medidas'), await como(A, `insert into medidas values ('${B}', '2026-11-03', 'Peso', 90)`), await como(null, 'select * from medidas'),
+  ], [0, [], [], 0, 'rechazado', 'rechazado']);
+  igual('Solo se anotan medidas conocidas', /check/.test(await pedir(B, 'guardar_medida', { ...medida, que: 'Cuello' })), true);
+
   const racha = async (...hace) => {
     await db.exec(`delete from series where sesion_id = '${id('41')}'`);
     for (const [i, n] of hace.entries()) {
@@ -278,6 +290,12 @@ async function permisos() {
     return (await personal(A)).yo.racha;
   };
   igual('La racha aguanta 3 días sin entrenar y se corta al cuarto', [await racha(), await racha(0), await racha(0, 0, 1, 5), await racha(0, 1, 6), await racha(4, 5), await racha(5, 6)], [0, 1, 3, 2, 2, 0]);
+
+  await db.exec(`update series set guardada_en = now() - interval '3 minutes' - (2 - numero) * interval '7 minutes' where sesion_id = '${id('41')}'`);
+  const duraciones = async () => Object.values((await leer(A)).sesiones).map((s) => s.segundos).filter(Boolean);
+  igual('La duración es el tiempo entre la primera serie y la última', [await duraciones(), (await personal(A)).yo.entrenos], [[420], 1]);
+  await db.exec(`update series set guardada_en = now() - interval '5 hours' where sesion_id = '${id('41')}' and numero = 1`);
+  igual('Una pausa de horas no cuenta como entrenamiento', await duraciones(), []);
 
   const historial = async (quien, de) => (await comoPersona(db, quien, `select historial('{"alumnoId":"${de}"}') as r`)).rows[0].r;
   await db.exec(`update series set guardada_en = now() - interval '200 days' where sesion_id = '${id('41')}'`);
@@ -310,7 +328,8 @@ async function permisos() {
   const restaurar = async (base, quien, copia) => (await comoPersona(base, quien, 'select restaurar($1::jsonb) as n', [JSON.stringify(copia)])).rows[0].n;
   const contar = async (base) => (await base.query(`select (select count(*)::int from dias) as dias, (select count(*)::int from series) as series,
     (select count(*)::int from ejercicios) as ejercicios, (select count(*)::int from notas_privadas) as notas, (select count(*)::int from respuestas) as respuestas,
-    (select count(*)::int from datos_personales) as personales, (select count(*)::int from semana_propia) as semanas, (select count(*)::int from seguidos) as seguidos`)).rows[0];
+    (select count(*)::int from datos_personales) as personales, (select count(*)::int from semana_propia) as semanas, (select count(*)::int from seguidos) as seguidos,
+    (select count(*)::int from medidas) as medidas`)).rows[0];
   const copia = await respaldar(COACH);
   const completo = await contar(db);
 
@@ -323,7 +342,7 @@ async function permisos() {
   igual('Un alumno no puede cargar un respaldo', await restaurar(db, B, { ...copia, ejercicios: [{ id: id('66'), nombre: 'Colado', grupo: 'X', paso_kg: 1 }] }).catch(() => 'rechazado'), 'rechazado');
 
   const antigua = structuredClone(copia);
-  for (const t of ['respuestas', 'datos_personales', 'semana_propia', 'seguidos']) delete antigua[t];
+  for (const t of ['respuestas', 'datos_personales', 'semana_propia', 'seguidos', 'medidas']) delete antigua[t];
   for (const d of antigua.dias) { delete d.orden; d.fecha = '2026-01-11'; }
   for (const e of antigua.ejercicios) for (const campo of ['medida', 'equipo', 'otros', 'dibujo', 'archivado']) delete e[campo];
   for (const p of antigua.prescripciones) { delete p.descanso; delete p.tipos; }

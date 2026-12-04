@@ -1,6 +1,6 @@
 // El menú lateral. Entra desde la izquierda siguiendo el dedo, y la página se queda donde estaba.
 import { datos } from './almacen.js';
-import { avatar, cuantos, enlaces, miNombre, paginas, personales, racha, salida, texto } from './util.js';
+import { ajustes, avatar, cuantos, enlaces, entrenamiento, miNombre, paginas, personales, racha, salida, texto } from './util.js';
 
 const app = document.querySelector('#app');
 export const cajon = document.createElement('div');
@@ -30,7 +30,7 @@ export function pintarCajon(disponible, ruta) {
     ${datos.esDemo ? '' : `
       <p class="quien"><b>${texto(miNombre())}</b>${yo.apodo ? `<span>${texto(datos.yo.nombre)}</span>` : '<a href="#/perfil/editar">Elige tu nickname</a>'}${entrenador ? '' : racha(yo.racha)}</p>
       <p class="siguen">${cuantos()}</p>`}
-    ${enlaces([...(entrenador ? paginas : [['', 'Mi rutina', paginas.at(-1)[2]]]), ...(datos.esDemo ? [] : personales)], ruta || (entrenador ? 'entrenador' : ''))}
+    ${enlaces([...(entrenador ? paginas : [entrenamiento]), ...(datos.esDemo ? [] : [...personales, ajustes])], ruta || (entrenador ? 'entrenador' : ''))}
     ${datos.esDemo ? `<a href="#/">${salida}Volver</a>` : `<button data-accion="salir">${salida}Cerrar sesión</button>`}`;
   if (html !== anterior) hoja.innerHTML = html;
   anterior = html;

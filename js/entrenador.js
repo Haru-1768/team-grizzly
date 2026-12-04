@@ -1,10 +1,11 @@
-// Revisión de sesiones: la pantalla del computador.
+// El inicio del entrenador, con la pizarra del equipo, y la revisión de una sesión.
 import { acciones, datos } from './almacen.js';
 import { deTrabajo, desvios, dobleProgresion, mejorMaximo, numero } from './calculo.js';
 import { avisoRespaldo } from './respaldo.js';
 import { estadoDia } from './fichas.js';
 import { miniatura, resumen } from './figuras.js';
-import { barra, conEsfuerzo, fechaCompleta, fechaCorta, indicacion, indicacionSerie, marcaSerie, minutos, texto } from './util.js';
+import { cifras, entreno, tarjeta } from './progreso.js';
+import { avatar, barra, conEsfuerzo, diaSemana, dias, fechaCompleta, fechaCorta, fechaLarga, indicacion, indicacionSerie, isoLocal, llama, marcaSerie, minutos, texto } from './util.js';
 
 const programadas = (dia) => dia.prescripciones.reduce((n, p) => n + p.series, 0);
 const conDesvio = (dia) =>
@@ -20,49 +21,94 @@ function panel() {
     .sort((a, b) => (b.sesion.inicio ?? 0) - (a.sesion.inicio ?? 0));
   const terminadas = todas.filter(({ sesion }) => sesion.terminada);
   return `
-    ${barra('Sesiones', 'entrenador')}
+    ${barra('Tu equipo', 'entrenador')}
     <main class="panel">
-      ${avisoRespaldo()}
-      ${lista('Para revisar', terminadas.filter(({ sesion }) => !sesion.revisada), 'Nada pendiente de revisar.')}
+      ${datos.alumnos.length ? pizarra() : '<section><p>Todavía no hay alumnos.</p><p><a class="principal" href="#/alumnos">Invitar al primero</a></p></section>'}
+      ${porRevisar(terminadas.filter(({ sesion }) => !sesion.revisada))}
       ${lista('A medias', todas.filter(({ sesion }) => sesion.estado === 'en curso').slice(0, 10))}
-      ${datos.alumnos.length ? `<section><h2>Lo que sigue</h2><ul class="filas">${datos.alumnos.map(siguiente).join('')}</ul></section>` : ''}
       ${lista('Últimas revisadas', terminadas.filter(({ sesion }) => sesion.revisada).slice(0, 10))}
+      ${avisoRespaldo()}
     </main>`;
 }
 
-const nombreDia = (dia) => `Día ${datos.numeroDia(dia)}: ${texto(dia.foco)}`;
+// ---------- La pizarra ----------
 
-// El próximo día de un alumno. Como nadie tiene fechas, sirve para ver quién se está quedando sin rutina.
-function siguiente(alumno) {
-  const { semanas, actual } = datos.rutina(alumno.id);
-  const dia = semanas.slice(actual).flat().find((d) => datos.sesion(d.id).estado === 'pendiente');
-  const ultimo = datos.entrenados(alumno.id).find(({ id }) => datos.series(id).length);
-  return `
-    <li><a href="#/${dia ? `entrenador/${dia.id}` : `ficha/${alumno.id}`}"><span class="mini">${texto(alumno.nombre[0])}</span>
-      <b>${texto(alumno.nombre)}</b>
-      <span>${dia ? nombreDia(dia) : '<mark>Sin días pendientes</mark>'}</span>
-      <span>${dia ? `${texto(dia.bloque)}, semana ${dia.semana}` : ''}</span>
-      <span>${ultimo ? `Último entrenamiento: ${fechaCorta(ultimo.fecha)}` : 'Todavía no entrena'}</span></a></li>`;
-}
+const LUGARES = { terminada: 'Por revisar', 'en curso': 'A medias', revisada: 'Revisado' };
+const lugar = (sesion) => (sesion.revisada ? 'revisada' : sesion.estado);
 
-function lista(titulo, filas, siVacia) {
-  if (!filas.length && !siVacia) return '';
+// Las últimas dos semanas: quién entrenó, qué falta revisar y a quién se le acaba la rutina.
+function pizarra() {
+  const hoy = new Date();
+  const fechas = Array.from({ length: 14 }, (_, i) => new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 13 + i));
   return `
-    <section>
-      <h2>${titulo}</h2>
-      ${filas.length ? `<ul class="filas">${filas.map(({ alumno, dia, sesion }) => {
-        const n = conDesvio(dia);
-        return `
-          <li><a href="#/entrenador/${dia.id}"><span class="mini">${texto(alumno.nombre[0])}</span>
-            <b>${texto(alumno.nombre)}</b>
-            <span>${nombreDia(dia)}${sesion.inicio ? `, ${fechaCorta(sesion.inicio)}` : ''}</span>
-            <span>${datos.series(dia.id).length} de ${programadas(dia)} series</span>
-            <span>${n ? `<mark>${n} ${n === 1 ? 'serie distinta' : 'series distintas'} al plan</mark>` : ''}
-              ${sesion.nota ? `«${texto(sesion.nota)}»` : ''}</span>
-          </a></li>`;
-      }).join('')}</ul>` : `<p>${siVacia}</p>`}
+    <section class="pizarra">
+      <header><h2>Últimos días</h2><p>${Object.entries(LUGARES).map(([clase, t]) => `<span><i class="${clase.replace(' ', '-')}"></i>${t}</span>`).join('')}</p></header>
+      <table>
+        <thead><tr><th>Alumno</th>${fechas.map((f) => `<th ${f.getDate() === hoy.getDate() ? 'aria-current="date"' : ''}>${'LMMJVSD'[diaSemana(f)]}<b>${f.getDate()}</b></th>`).join('')}<th>Le queda</th></tr></thead>
+        <tbody>${datos.alumnos.map((a) => enPizarra(a, fechas)).join('')}</tbody>
+      </table>
     </section>`;
 }
+
+function enPizarra(alumno, fechas) {
+  const { semanas, actual } = datos.rutina(alumno.id);
+  const quedan = semanas.slice(actual).flat().filter((d) => datos.sesion(d.id).estado === 'pendiente');
+  const hechos = new Map(datos.entrenados(alumno.id).filter(({ fecha }) => fecha >= fechas[0]).reverse().map(({ id, fecha }) => [isoLocal(fecha), id]));
+  const racha = datos.personal.alumnos[alumno.id]?.racha;
+  return `
+    <tr>
+      <th><a class="persona" href="#/ficha/${alumno.id}">${avatar(alumno.nombre)}<span><b>${texto(alumno.nombre)}</b>${
+        quedan.length ? `Sigue ${texto(quedan[0].foco)}` : 'Sin días pendientes'}</span>${racha ? `<span class="racha" title="${dias(racha)} de racha">${llama(racha)}${racha}</span>` : ''}</a></th>
+      ${fechas.map((f) => {
+        const id = hechos.get(isoLocal(f));
+        if (!id) return '<td><i></i></td>';
+        const clase = lugar(datos.sesion(id));
+        return `<td><a class="${clase.replace(' ', '-')}" href="#/entrenador/${id}" aria-label="${fechaLarga(f)}: ${texto(datos.dia(id).foco)}, ${LUGARES[clase].toLowerCase()}" title="${texto(datos.dia(id).foco)}">${datos.series(id).length}</a></td>`;
+      }).join('')}
+      <td>${quedan.length ? dias(quedan.length) : '<mark>Nada</mark>'}</td>
+    </tr>`;
+}
+
+function porRevisar(filas) {
+  const [primeras, resto] = [filas.slice(0, 6), filas.slice(6)];
+  return `
+    <section class="entrenos">
+      <h2>Para revisar${filas.length ? ` <span class="nuevas">${filas.length}</span>` : ''}</h2>
+      ${filas.length ? `<ol>${primeras.map(({ alumno, dia, sesion }) => tarjeta(entreno({ id: dia.id, fecha: sesion.inicio ?? new Date() }), alumno, faltaron(dia) + detalles(dia, sesion))).join('')}</ol>` : '<p>Estás al día. Cuando un alumno termine un entrenamiento, aparece aquí.</p>'}
+      ${resto.length ? `<details data-semana="por-revisar"><summary>Ver ${resto.length} más</summary>${lista('', resto)}</details>` : ''}
+    </section>`;
+}
+
+function faltaron(dia) {
+  const n = programadas(dia) - datos.series(dia.id).length;
+  return n > 0 ? `<span>${n === 1 ? 'Le faltó 1 serie' : `Le faltaron ${n} series`}</span>` : '';
+}
+
+// Lo que conviene mirar de una sesión antes de abrirla.
+function detalles(dia, sesion) {
+  const n = conDesvio(dia);
+  return [
+    n && `<mark>${n} ${n === 1 ? 'serie distinta' : 'series distintas'} al plan</mark>`,
+    sesion.nota && `<span>«${texto(sesion.nota)}»</span>`,
+  ].filter(Boolean).join('');
+}
+
+function lista(titulo, filas) {
+  if (!filas.length) return '';
+  return `
+    <section>
+      ${titulo ? `<h2>${titulo}</h2>` : ''}
+      <ul class="filas">${filas.map(({ alumno, dia, sesion }) => `
+        <li><a href="#/entrenador/${dia.id}">${avatar(alumno.nombre)}
+          <b>${texto(alumno.nombre)}</b>
+          <span>Día ${datos.numeroDia(dia)}: ${texto(dia.foco)}${sesion.inicio ? `, ${fechaCorta(sesion.inicio)}` : ''}</span>
+          <span>${datos.series(dia.id).length} de ${programadas(dia)} series</span>
+          <span>${detalles(dia, sesion)}</span>
+        </a></li>`).join('')}</ul>
+    </section>`;
+}
+
+// ---------- Una sesión ----------
 
 function detalle(dia) {
   const alumno = datos.alumno(dia.alumnoId);
@@ -70,10 +116,13 @@ function detalle(dia) {
   const boton = sesion.estado === 'pendiente' ? `<a class="principal" href="#/editar/${dia.id}">Editar día</a>`
     : sesion.estado === 'terminada' && !sesion.revisada ? `<button class="principal" data-accion="revisar" data-dia="${dia.id}">Marcar como revisada</button>` : '';
   return `
-    ${barra(`${alumno.nombre}: ${dia.foco}`, 'entrenador', boton)}
+    ${barra(dia.foco, 'entrenador', boton, 'entrenador')}
     <main class="panel dos">
       <div class="columna">
-        <p>${texto(dia.bloque)}, semana ${dia.semana}, día ${datos.numeroDia(dia)}. ${estadoDia(dia)}. <a href="#/ficha/${alumno.id}">Ver sus semanas</a></p>
+        <section class="de-quien">
+          <a class="persona" href="#/ficha/${alumno.id}">${avatar(alumno.nombre)}<span><b>${texto(alumno.nombre)}</b>${texto(dia.bloque)}, semana ${dia.semana}, día ${datos.numeroDia(dia)}. ${estadoDia(dia)}</span></a>
+          ${sesion.estado === 'pendiente' ? '' : cifras(entreno({ id: dia.id, fecha: sesion.inicio }))}
+        </section>
         ${sesion.nota ? `<section><h2>Nota de ${texto(alumno.nombre.split(' ')[0])}</h2><p class="comentario">${texto(sesion.nota)}</p></section>` : ''}
         ${dia.prescripciones.map((p) => ejercicio(dia, p, sesion)).join('')}
       </div>

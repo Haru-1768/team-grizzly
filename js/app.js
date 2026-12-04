@@ -5,9 +5,10 @@ import { accionesCuenta, vistaClave, vistaEntrar, vistaInvitacion, vistaRespuest
 import { accionesEntrenador, vistaEntrenador } from './entrenador.js';
 import { accionesExcel, vistaExcel } from './excel.js';
 import { accionesFichas, vistaAlumnos, vistaFicha } from './fichas.js';
-import { vistaHistorial } from './historial.js';
+import { vistaHistorial, vistaMovimientos } from './historial.js';
 import { accionesMarcas, vistaMarcas } from './marcas.js';
-import { accionesPerfil, vistaAmigo, vistaAmigos, vistaPerfil, vistaSemana } from './perfil.js';
+import { accionesPerfil, vistaAjustes, vistaAmigo, vistaAmigos, vistaPerfil, vistaSemana } from './perfil.js';
+import { accionesProgreso, vistaCalendario, vistaEstadisticas, vistaMedidas } from './progreso.js';
 import { accionesProgramar, vistaEditar, vistaEjercicios } from './programar.js';
 import { accionesRespaldo } from './respaldo.js';
 import { texto } from './util.js';
@@ -53,6 +54,14 @@ const deCadaUno = {
   semana: () => vistaSemana(),
   amigos: () => vistaAmigos(),
   amigo: (id) => vistaAmigo(id),
+  ajustes: () => vistaAjustes(),
+};
+
+const delAlumno = {
+  estadisticas: () => vistaEstadisticas(),
+  movimientos: (id) => vistaMovimientos(id),
+  medidas: () => vistaMedidas(),
+  calendario: () => vistaCalendario(),
 };
 
 function vista(ruta, id, otro) {
@@ -70,7 +79,7 @@ function vista(ruta, id, otro) {
   // Las preguntas aparecen antes de la rutina hasta que las responda.
   const alumno = datos.alumno(datos.yo.id);
   if (ruta === 'datos' || alumno.respuestas === null) return vistaRespuestas(alumno);
-  return deCadaUno[ruta]?.(id) ?? vistaRutina(alumno.id);
+  return (deCadaUno[ruta] ?? delAlumno[ruta])?.(id) ?? vistaRutina(alumno.id);
 }
 
 let escribiendo = false; // hay un formulario a medio llenar
@@ -88,7 +97,7 @@ function dibujar() {
   const deslizado = app.querySelector('.biblioteca ul')?.scrollTop;
   app.innerHTML = vista(ruta, id, otro);
   pintarCajon(app.querySelector('.barra, .cabecera'), ruta);
-  document.body.className = app.querySelector('.panel') ? 'claro' : '';
+  document.body.className = app.querySelector('.panel') ? 'coach' : '';
   barraNavegador.content = getComputedStyle(document.body).backgroundColor; // toma el color de la página
   for (const s of app.querySelectorAll('[data-semana]')) s.open = semanasAbiertas.get(s.dataset.semana) ?? s.open;
   if (deslizado) app.querySelector('.biblioteca ul')?.scrollTo(0, deslizado);
@@ -130,6 +139,7 @@ const manejadores = {
   ...accionesExcel,
   ...accionesCuenta,
   ...accionesPerfil,
+  ...accionesProgreso,
   ...accionesRespaldo,
 };
 

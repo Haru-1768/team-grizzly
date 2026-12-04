@@ -3,7 +3,7 @@ import { acciones, claveSerie, datos, desde } from './almacen.js';
 import { deTrabajo, esfuerzoObjetivo, leerNumero, mejora, numero, pedido, sugerirCarga, tiempoEstimado, tipoSerie } from './calculo.js';
 import { descansar } from './descanso.js';
 import { CREDITOS, miniatura, resumen as musculosDelDia } from './figuras.js';
-import { botonMenu, conEsfuerzo, duracion, estadoNube, fechaCorta, icono, indicacion, minutos, nombreSerie, nombreUnidad, rango, resultado, texto } from './util.js';
+import { botonMenu, conEsfuerzo, duracion, estadoNube, fechaCorta, icono, indicacion, minutos, nombreSerie, nombreUnidad, pestanas, rango, resultado, texto } from './util.js';
 
 // Qué está abierto en pantalla. Lo registrado vive en el almacén, no aquí.
 const abierto = { ejercicio: {}, serie: null, terminando: false };
@@ -25,7 +25,6 @@ setInterval(() => {
 
 const seccionesDe = (dia) => [...new Set(dia.prescripciones.map((p) => p.seccion))];
 const tiempoDe = (dia) => duracion(Math.ceil(dia.prescripciones.reduce((t, p) => t + tiempoEstimado(p), 0) / 300) * 300);
-const estados = { terminada: 'Listo', 'en curso': 'A medias', pendiente: 'Pendiente' };
 
 // Los días van numerados y sin fecha: el alumno hace el que quiera, cuando pueda.
 export function vistaRutina(alumnoId) {
@@ -33,22 +32,26 @@ export function vistaRutina(alumnoId) {
   const dias = semanas[actual] ?? [];
   const listos = dias.filter((d) => datos.sesion(d.id).terminada).length;
   const toca = dias.find((d) => !datos.sesion(d.id).terminada);
-  const lista = (semana) => `
-    <ol class="dias">${semana.map((d, i) => {
-      const { estado } = datos.sesion(d.id);
-      return `
-        <li><a href="#/dia/${d.id}" class="${d === toca ? 'toca' : estado === 'terminada' ? 'listo' : ''}">
-          <span>Día ${i + 1}</span><i>${estados[estado]}</i><b>${texto(d.foco)}</b>
-          <span>${seccionesDe(d).map(texto).join(', ')}. ${tiempoDe(d)}</span></a></li>`;
-    }).join('')}</ol>`;
-  const otra = (titulo, semana) => (semana ? `
-    <details data-semana="${titulo}"><summary>${titulo}</summary><p>${texto(semana[0].bloque)}, semana ${semana[0].semana}</p>${lista(semana)}</details>` : '');
+  // Una semana es una carpeta. Tocar la tarjeta muestra el plan y el botón parte de inmediato.
+  const carpeta = (semana, titulo) => (semana ? `
+    <details class="semana-rutina" data-semana="rutina-${semana[0].bloque}-${semana[0].semana}" ${titulo ? '' : 'open'}>
+      <summary>${texto(semana[0].bloque)}, semana ${semana[0].semana} (${semana.length})${titulo ? `<span>${titulo}</span>` : ''}</summary>
+      <ol class="dias">${semana.map((d, i) => {
+        const { estado } = datos.sesion(d.id);
+        if (estado === 'terminada') return `<li><a href="#/dia/${d.id}"><span>Día ${i + 1}. <mark>Listo</mark></span><b>${texto(d.foco)}</b></a></li>`;
+        const nombres = [...new Set(d.prescripciones.map((p) => datos.ejercicios[p.ejercicioId].nombre))];
+        return `
+          <li>
+            <a href="#/dia/${d.id}"><span>Día ${i + 1}, ${tiempoDe(d)}</span><b>${texto(d.foco)}</b><span>${nombres.map(texto).join(', ')}</span></a>
+            <button class="${d === toca ? 'principal' : 'secundario'}" data-accion="empezar" data-dia="${d.id}">${estado === 'pendiente' ? 'Empezar' : 'Seguir'} rutina</button>
+          </li>`;
+      }).join('')}</ol>
+    </details>` : '');
   return `
     <header class="cabecera">
       ${datos.esDemo ? '<a href="#/" aria-label="Salir"><img src="img/icono-192.png" alt="" width="44" height="44"></a>' : botonMenu()}
       <div>
-        <h1>Tu rutina</h1>
-        ${dias.length ? `<p>${texto(dias[0].bloque)}, semana ${dias[0].semana}</p>` : ''}
+        <h1>Entrenamiento</h1>
       </div>
       ${dias.length ? `
       <p class="avance"><b>${listos}</b> de ${dias.length}<br>días listos</p>
@@ -58,11 +61,12 @@ export function vistaRutina(alumnoId) {
       ${estadoNube()}
       ${!dias.length ? '<p>Todavía no tienes rutina. Aparecerá aquí cuando tu entrenador la arme.</p>'
         : toca ? '' : '<p>Completaste todo lo programado. Avísale a tu entrenador para que arme lo que sigue.</p>'}
-      ${lista(dias)}
-      ${otra('Semana siguiente', semanas[actual + 1])}
-      ${otra('Semana anterior', semanas[actual - 1])}
+      ${carpeta(semanas[actual])}
+      ${carpeta(semanas[actual + 1], 'Siguiente')}
+      ${carpeta(semanas[actual - 1], 'Anterior')}
       ${CREDITOS}
-    </main>`;
+    </main>
+    ${pestanas('')}`;
 }
 
 // ---------- Un día ----------
@@ -271,6 +275,7 @@ export const accionesAlumno = {
   empezar({ dia, seccion }) {
     delete abierto.ejercicio[dia];
     abierto.terminando = false;
+    location.hash = `#/dia/${dia}`;
     setTimeout(() => scrollTo(0, 0));
     return acciones.empezar(dia, seccion);
   },
